@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Lyrigo</title>
+<meta name="theme-color" content="#101218">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Lyrigo">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="icon" type="image/png" href="/icons/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Vazirmatn:wght@400;500&display=swap">
+<style>
+  :root { --bg:#101218; --card:#1A1D26; --line:#23262F; --text:#EDEDF2; --muted:#A3A7B5; --dim:#6E7385; --amber:#F2B33D; --red:#FF4D5E; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body, button { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  .screen { display: none; position: fixed; top: 0; bottom: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; flex-direction: column; }
+  .screen.on { display: flex; }
+
+  /* Home / setup */
+  #home { overflow-y: auto; padding: calc(48px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom)); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 52px; height: 52px; border-radius: 14px; display: block; }
+  .word { font-size: 28px; font-weight: 700; }
+  .word span, .amber { color: var(--amber); }
+  h1 { margin: 44px 0 0; font-size: 34px; line-height: 1.15; letter-spacing: -0.02em; }
+  .fa { direction: rtl; text-align: right; font-family: Vazirmatn, sans-serif; }
+  .tagline-fa { margin: 18px 0 0; font-size: 20px; font-weight: 500; }
+  .credit { margin: 10px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .setup { margin-top: 40px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 14px; color: var(--muted); }
+  input { height: 50px; border-radius: 14px; border: 1px solid #3A3F4E; background: var(--card); color: var(--text); padding: 0 16px; font: inherit; font-size: 16px; }
+  .primary { height: 54px; border-radius: 27px; border: none; background: var(--amber); color: var(--bg); font-weight: 700; font-size: 16px; }
+  .ghost { height: 44px; border-radius: 22px; border: 1px solid #3A3F4E; background: transparent; color: var(--muted); font-size: 14px; }
+  .note { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.5; }
+  .steps { display: flex; flex-direction: column; gap: 18px; margin-top: 36px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; }
+  .step b { width: 32px; height: 32px; border-radius: 16px; background: #1F2330; color: var(--amber); font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .step strong { display: block; font-weight: 600; font-size: 16px; }
+  .step small { display: block; font-size: 14px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .spacer { flex: 1; min-height: 24px; }
+  #home > * { flex-shrink: 0; }
+  #home > .spacer { flex-shrink: 1; min-height: 20px; }
+  @media (max-height: 720px) { #home h1 { margin-top: 26px; font-size: 30px; } .steps { margin-top: 24px; gap: 12px; } .step small { font-size: 13px; } #home { padding-top: calc(28px + env(safe-area-inset-top)); } }
+  #splash { justify-content: center; align-items: center; padding: 0 30px; }
+  .splash-inner { display: flex; flex-direction: column; width: 100%; max-width: 360px; }
+  .splash-inner > * { opacity: 0; transform: translateY(10px); animation: rise .7s cubic-bezier(.2,.7,.2,1) forwards; }
+  .splash-inner > :nth-child(2) { animation-delay: .12s; }
+  .splash-inner > :nth-child(3) { animation-delay: .24s; }
+  .splash-inner > :nth-child(4) { animation-delay: .36s; }
+  .splash-mark { width: 52px; height: 52px; border-radius: 14px; }
+  #splash { cursor: pointer; }
+  .fa-line.wait { color: #4a4f60 !important; font-size: 14px !important; }
+  #splash h1 { margin-top: 34px; }
+  #splash.leaving { transition: opacity .45s ease; opacity: 0; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  #home.splash { justify-content: center; }
+  #home.splash .setup, #home.splash #connect, #home.splash .note, #home.splash .spacer { display: none !important; }
+  #home.splash h1 { margin-top: 36px; }
+  .screen.on { animation: fadein .45s ease; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Player */
+  #player { overflow: hidden; }
+  .top { display: flex; gap: 14px; align-items: center; padding: calc(14px + env(safe-area-inset-top)) 20px 14px; border-bottom: 1px solid var(--line); }
+  .art { width: 56px; height: 56px; border-radius: 12px; background: #2B3A55; object-fit: cover; flex-shrink: 0; }
+  .meta { flex: 1; min-width: 0; }
+  .title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  .title span { display: inline-block; }
+  .title.slide span { animation: slide var(--dur, 10s) ease-in-out infinite; }
+  @keyframes slide { 0%, 18% { transform: none; } 50%, 68% { transform: translateX(var(--shift)); } 100% { transform: none; } }
+  .artist { font-size: 14px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lyrics { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px; scrollbar-width: none; }
+  .pad-top { height: 28vh; } .pad-bottom { height: 34vh; }
+  .lyrics::-webkit-scrollbar { display: none; }
+  .line { display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 14px; padding: 10px 12px; color: var(--dim); font-size: 20px; font-weight: 700; line-height: 1.3; transition: color .25s, font-size .25s; }
+  @media (hover: hover) { .line:hover { background: #171a22; } }
+  .line.past { color: #555a6a; }
+  .line.now { color: #fff; font-size: 24px; }
+  .line.gap { min-height: 30px; }
+  .status { padding: 40px 12px; color: var(--muted); font-size: 16px; line-height: 1.5; text-align: center; }
+  .bottom { padding: 6px 20px 8px; border-top: 1px solid var(--line); }
+  .seek { padding: 10px 0; cursor: pointer; touch-action: none; }
+  .bar { height: 4px; background: #2A2E3A; border-radius: 2px; overflow: hidden; }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 6px; }
+  .ctl { width: 48px; height: 48px; border-radius: 24px; border: none; background: transparent; color: var(--text); display: flex; align-items: center; justify-content: center; }
+  .ctl.play { width: 64px; height: 64px; border-radius: 32px; background: var(--amber); color: var(--bg); }
+  .ctl.small { color: var(--muted); }
+  .ctl.on { color: var(--amber); }
+  .ctl svg { pointer-events: none; }
+  .bar div { height: 4px; width: 0; background: var(--amber); }
+  .sync { display: flex; align-items: center; gap: 6px; }
+  .sync button { height: 26px; min-width: 34px; border-radius: 13px; border: 1px solid #3A3F4E; background: transparent; color: var(--muted); font-size: 12px; }
+  .sync span { min-width: 64px; text-align: center; color: var(--dim); font-size: 11px; }
+  .times { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .status-line { font-size: 12px; color: var(--amber); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-line:empty { display: none; }
+  .line .fa-line { display: block; margin-top: 4px; font-family: Vazirmatn, sans-serif; font-size: 16px; font-weight: 400; color: #5d6274; direction: rtl; text-align: right; }
+  .line.now .fa-line { color: var(--amber); font-size: 18px; }
+  .hide-fa .fa-line { display: none; }
+  .pill { height: 40px; min-width: 44px; padding: 0 12px; border-radius: 20px; border: 1px solid #3A3F4E; background: transparent; color: var(--muted); font-family: Vazirmatn, sans-serif; font-size: 15px; }
+  .pill.on { background: var(--amber); color: var(--bg); border-color: var(--amber); }
+  .banner { margin: 10px 16px 0; padding: 12px 14px; border-radius: 14px; background: #1F2330; border: 1px solid #343A4C; font-size: 14px; color: var(--muted); display: none; flex-direction: column; gap: 8px; }
+  .banner.on { display: flex; }
+  .banner .row { display: flex; gap: 8px; }
+  .banner input { flex: 1; height: 42px; }
+  .banner button { height: 42px; padding: 0 16px; border-radius: 21px; border: none; background: var(--amber); color: var(--bg); font-weight: 700; }
+  .top, .bottom { flex-shrink: 0; }
+  .card { display: none; flex-shrink: 0; text-align: left; margin: 0 12px 8px; padding: 14px 16px; border-radius: 18px; background: #1F2330; border: 1px solid #343A4C; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; }
+  .card.on { display: flex; }
+  .card .head { display: flex; justify-content: space-between; align-items: center; }
+  .card .type { font-size: 12px; color: var(--amber); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+  .card .jump { height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: var(--amber); color: var(--bg); font-weight: 700; font-size: 13px; }
+  .card .x { width: 32px; height: 32px; border-radius: 16px; border: none; background: #2A2F3D; color: var(--muted); }
+  .card .phrase { font-size: 18px; font-weight: 700; }
+  .card .pfa { font-size: 16px; color: #C9CCD6; }
+  .card .note, .card .alt { font-size: 14px; color: var(--muted); line-height: 1.45; text-align: left; }
+  .card .alt b { color: var(--text); font-weight: 500; }
+  /* Tabs and extra screens */
+  .views { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .view { flex: 1; min-height: 0; overflow-y: auto; display: none; padding: 16px 20px 24px; overscroll-behavior: contain; }
+  .view.on { display: block; }
+  #vLyrics.on { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+  .tabs { display: flex; flex-shrink: 0; align-items: center; justify-content: space-around; height: 58px; margin: 6px 22px calc(8px + env(safe-area-inset-bottom)); padding: 0 8px; border-radius: 29px; background: #1C1F29; border: 1px solid #2C3140; box-shadow: 0 8px 24px rgba(0,0,0,.35); position: relative; z-index: 2; }
+  .tab { width: 46px; height: 46px; border-radius: 23px; background: none; border: none; color: var(--dim); display: flex; align-items: center; justify-content: center; transition: background .2s, color .2s; }
+  .tab.on { background: var(--amber); color: var(--bg); }
+  .tab .heart { fill: var(--red); stroke: var(--red); }
+  .view h2 { margin: 4px 0 14px; font-size: 24px; font-weight: 700; }
+  .view h3 { margin: 22px 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .view .lead { margin: -6px 0 14px; font-size: 14px; color: var(--muted); line-height: 1.45; }
+  .item { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; background: var(--card); border: none; color: inherit; text-align: left; font: inherit; }
+  .item.now { background: #1F2330; border: 1px solid #343A4C; }
+  .item img, .item .ph { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: #2B3A55; flex-shrink: 0; }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .a { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .badge { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .badge.ok { color: #7FD6A4; } .badge.wait { color: var(--amber); } .badge.no { color: var(--dim); }
+  .icon-btn { width: 40px; height: 40px; border-radius: 20px; border: 1px solid #3A3F4E; background: transparent; color: var(--muted); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .icon-btn.fav-on { color: var(--red); border-color: #5a2b33; }
+  .empty { padding: 30px 10px; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.5; }
+  .set { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; margin-bottom: 10px; border-radius: 14px; background: var(--card); }
+  .set .lbl { font-size: 15px; font-weight: 500; }
+  .set .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .seg { display: flex; background: #11141b; border-radius: 12px; padding: 3px; gap: 3px; flex-shrink: 0; }
+  .seg button { height: 34px; min-width: 44px; padding: 0 10px; border-radius: 10px; border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .seg button.on { background: var(--amber); color: var(--bg); }
+  .btn2 { height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #3A3F4E; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; flex-shrink: 0; }
+  .btn2.danger { color: #ff8a95; border-color: #5a2b33; }
+  .about { margin-top: 22px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .ts-s .line { font-size: 17px; } .ts-s .line.now { font-size: 20px; } .ts-s .line .fa-line { font-size: 14px; } .ts-s .line.now .fa-line { font-size: 16px; }
+  .ts-l .line { font-size: 23px; } .ts-l .line.now { font-size: 28px; } .ts-l .line .fa-line { font-size: 18px; } .ts-l .line.now .fa-line { font-size: 21px; }
+  /* Cover-colour glow */
+  .glow { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .7s ease; z-index: 0; }
+  .glow.on { opacity: 1; }
+  #player > :not(.glow) { position: relative; z-index: 1; }
+  /* Line progress fill (setting) */
+  .fill .line.now .en { background: linear-gradient(90deg, var(--amber) var(--p, 0%), #fff var(--p, 0%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* Practice mode (setting) */
+  .line { position: relative; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .practice .line:not(.gap):not(.shown) .en { filter: blur(7px); }
+  .practice.hide-fa .fa-line { display: block; }
+  .practice .line.now:not(.gap):not(.shown)::after { content: 'Tap to reveal'; position: absolute; left: 50%; top: 18px; transform: translateX(-50%); background: var(--amber); color: var(--bg); font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 12px; white-space: nowrap; }
+  .line.held { background: #1E2230; }
+  #vLyrics { position: relative; }
+  .back-now { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; height: 36px; padding: 0 16px; border-radius: 18px; border: none; background: #F4F4F6; color: #111114; font-size: 13px; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.4); display: none; z-index: 3; }
+  .back-now.on { display: block; }
+  /* Bottom sheet */
+  .sheet { position: fixed; inset: 0; z-index: 50; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.55); }
+  .sheet.on { display: flex; animation: fadein .2s ease; }
+  .sheet-card { width: 100%; max-width: 480px; max-height: 88%; overflow-y: auto; background: #1A1D26; border-radius: 22px 22px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; animation: up .25s cubic-bezier(.2,.7,.2,1); }
+  @keyframes up { from { transform: translateY(40px); } to { transform: none; } }
+  .sheet-card .grab { width: 40px; height: 4px; border-radius: 2px; background: #3A3F4E; margin: 0 auto 6px; }
+  .sheet-card .quote { font-size: 17px; font-weight: 700; line-height: 1.35; }
+  .sheet-card .quote-fa { font-size: 15px; color: #C9CCD6; }
+  .sheet-card .small { font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .sheet-card .title2 { font-size: 18px; font-weight: 700; }
+  .act { display: flex; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 16px; border-radius: 14px; border: none; background: #232734; color: var(--text); font-size: 15px; font-weight: 600; text-align: left; text-decoration: none; }
+  .act.primary2 { background: var(--amber); color: var(--bg); justify-content: center; }
+  .act.cancel { background: transparent; color: var(--muted); justify-content: center; }
+  .share-img { width: 62%; align-self: center; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  /* Favorites: songs / my lines */
+  .fav-head { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .fav-actions { display: flex; gap: 10px; margin-bottom: 14px; }
+  .fav-actions button { flex: 1; height: 42px; border-radius: 21px; border: none; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .fav-actions .pa { background: var(--amber); color: var(--bg); }
+  .fav-actions .sh { background: #232734; color: var(--text); }
+  .mline { display: flex; gap: 10px; align-items: flex-start; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: var(--card); }
+  .mline .txt { flex: 1; min-width: 0; }
+  .mline .en2 { font-size: 15px; font-weight: 700; line-height: 1.35; }
+  .mline .fa2 { font-size: 14px; color: #C9CCD6; margin-top: 4px; }
+  .mline .src { font-size: 12px; color: var(--muted); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mline .icon-btn { width: 36px; height: 36px; }
+  /* Line menu (hold a line) */
+  .ctx { position: fixed; inset: 0; z-index: 60; display: none; background: rgba(8,9,12,.74); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .ctx.on { display: block; animation: fadein .18s ease; }
+  .ctx-card, .ctx-menu { position: absolute; left: max(16px, calc(50% - 224px)); }
+  .ctx-card { right: max(16px, calc(50% - 224px)); background: #1E2230; border-left: 3px solid var(--amber); border-radius: 16px; padding: 14px 16px; box-shadow: 0 16px 36px rgba(0,0,0,.55); animation: lift .22s cubic-bezier(.2,.7,.2,1); }
+  @keyframes lift { from { transform: scale(.96); } to { transform: none; } }
+  .ctx-card .c-en { font-size: 19px; font-weight: 700; line-height: 1.3; }
+  .ctx-card .c-fa { font-size: 15px; color: #C9CCD6; margin-top: 6px; }
+  .ctx-menu { width: 230px; background: #252936; border-radius: 14px; overflow: hidden; box-shadow: 0 16px 36px rgba(0,0,0,.55); animation: fadein .2s ease; }
+  .ctx-menu button { display: flex; width: 100%; justify-content: space-between; align-items: center; height: 50px; padding: 0 16px; border: none; background: none; color: var(--text); font-size: 15px; font-weight: 600; }
+  .ctx-menu button + button { border-top: 1px solid #2F3443; }
+  .ctx-menu button svg { color: var(--amber); }
+  /* Share editor */
+  .share-stage { display: flex; align-items: center; justify-content: center; gap: 6px; touch-action: pan-y; }
+  .share-stage .share-img { width: 58%; }
+  .nav-arrow { width: 34px; height: 34px; border-radius: 17px; border: none; background: #232734; color: var(--muted); font-size: 18px; flex-shrink: 0; }
+  .dots { display: flex; justify-content: center; gap: 6px; }
+  .dots i { width: 6px; height: 6px; border-radius: 3px; background: #3A3F4E; transition: width .2s; }
+  .dots i.on { width: 16px; background: var(--amber); }
+  .chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .chip { height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: #232734; color: var(--text); font-size: 12.5px; font-weight: 700; }
+  .chip.on { background: var(--amber); color: var(--bg); }
+  .pick { display: flex; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; border: none; border-radius: 12px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; text-align: left; }
+  .pick.on { background: #232734; color: var(--text); font-weight: 700; }
+  .pick .n { width: 22px; height: 22px; border-radius: 11px; border: 2px solid #3A3F4E; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; }
+  .pick.on .n { background: var(--amber); border-color: var(--amber); color: var(--bg); }
+  .pick-list { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  /* Welcome tour */
+  #tour { padding: calc(14px + env(safe-area-inset-top)) 26px calc(22px + env(safe-area-inset-bottom)); }
+  .tour-top { height: 32px; display: flex; justify-content: flex-end; flex-shrink: 0; }
+  .tour-skip { border: none; background: none; color: var(--muted); font-size: 14px; padding: 0 4px; }
+  .tour-slides { flex: 1; min-height: 0; position: relative; }
+  .slide { position: absolute; inset: 0; display: flex; flex-direction: column; opacity: 0; pointer-events: none; transform: translateX(24px); transition: opacity .35s ease, transform .35s ease; }
+  .slide.on { opacity: 1; pointer-events: auto; transform: none; }
+  .slide.left { transform: translateX(-24px); }
+  .bubble-area { flex: 1; min-height: 200px; display: flex; align-items: center; justify-content: center; }
+  .bubble { width: min(62vw, 250px); height: min(62vw, 250px); border-radius: 50%; background: radial-gradient(circle at 50% 40%, #232734 0%, #181B24 70%); box-shadow: 0 0 0 14px rgba(242,179,61,.14); display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+  .bubble.red { box-shadow: 0 0 0 14px rgba(255,77,94,.13); }
+  .slide.on .bubble { animation: pop .5s cubic-bezier(.2,.8,.2,1.2); }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+  .tour-text { flex-shrink: 0; min-height: 170px; }
+  .tour-text h2 { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; }
+  .tour-text p { margin: 12px 0 0; font-size: 15.5px; line-height: 1.55; color: var(--muted); text-align: justify; text-justify: inter-word; hyphens: auto; -webkit-hyphens: auto; }
+  .tour-text p .amber { font-weight: 700; }
+  .tour-text .fa { margin-top: 12px; font-size: 18px; color: var(--text); text-align: right; }
+  .tour-nav { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; height: 52px; margin-top: 10px; }
+  .tour-nav .arrow { width: 48px; height: 48px; border-radius: 24px; border: none; background: #232734; color: var(--text); display: flex; align-items: center; justify-content: center; }
+  .tour-nav .arrow:disabled { opacity: 0; }
+  .tour-nav .go { height: 48px; padding: 0 26px; border-radius: 24px; border: none; background: var(--amber); color: var(--bg); font-weight: 800; font-size: 16px; display: none; }
+  .tour-nav.last .go { display: block; } .tour-nav.last #tourNext { display: none; }
+  /* slide 1: lines scroll, one lights up, a finger taps */
+  .mini { width: 64%; display: flex; flex-direction: column; gap: 10px; }
+  .slide.on .mini { animation: scrollup 3.2s ease-in-out infinite; }
+  @keyframes scrollup { 0%, 30% { transform: translateY(14px); } 55%, 100% { transform: translateY(-14px); } }
+  .mini div b { display: block; font-size: 12px; color: #6E7385; } .mini div i { display: block; font-style: normal; font-size: 10.5px; color: #5d6274; text-align: right; direction: rtl; font-family: Vazirmatn, sans-serif; }
+  .mini div.now b { color: #fff; font-size: 14px; } .mini div.now i { color: var(--amber); }
+  .tapdot { position: absolute; right: 22%; bottom: 24%; width: 22px; height: 22px; border-radius: 11px; background: rgba(242,179,61,.9); }
+  .slide.on .tapdot { animation: tap 1.6s ease-out infinite; }
+  @keyframes tap { 0% { box-shadow: 0 0 0 0 rgba(242,179,61,.6); transform: scale(.8); } 60% { box-shadow: 0 0 0 16px rgba(242,179,61,0); transform: scale(1); } 100% { box-shadow: 0 0 0 0 rgba(242,179,61,0); } }
+  /* slide 2: press, lift, menu */
+  .hold { width: 72%; display: flex; flex-direction: column; gap: 8px; }
+  .hold .hcard { background: #1E2230; border-left: 3px solid var(--amber); border-radius: 10px; padding: 8px 10px; }
+  .hold .hcard b { display: block; font-size: 13px; } .hold .hcard i { display: block; font-style: normal; font-size: 11px; color: var(--amber); text-align: right; direction: rtl; font-family: Vazirmatn, sans-serif; }
+  .hold .menu2 { background: #2B3040; border-radius: 10px; font-size: 12px; font-weight: 600; opacity: 0; }
+  .hold .menu2 div { padding: 7px 10px; display: flex; justify-content: space-between; } .hold .menu2 div + div { border-top: 1px solid #3A3F4E; } .hold .menu2 span { color: var(--amber); }
+  .slide.on .hold .hcard { animation: lift2 3s ease infinite; } .slide.on .hold .menu2 { animation: menu2 3s ease infinite; }
+  @keyframes lift2 { 0%, 25% { transform: none; box-shadow: none; } 40%, 100% { transform: scale(1.04); box-shadow: 0 10px 22px rgba(0,0,0,.5); } }
+  @keyframes menu2 { 0%, 38% { opacity: 0; transform: translateY(-6px); } 50%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  /* slide 3: heart pops, tags slide in */
+  .favs { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .favs svg { width: 74px; height: 74px; }
+  .slide.on .favs svg { animation: beat 2.4s ease infinite; }
+  @keyframes beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.22); } 30% { transform: scale(1); } }
+  .tags { display: flex; gap: 6px; } .tags span { font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 10px; background: #232734; } .tags span.y { background: var(--amber); color: var(--bg); }
+  .slide.on .tags span { animation: slidein .6s ease both; } .slide.on .tags span + span { animation-delay: .2s; }
+  @keyframes slidein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  /* slide 4: logo bars rise like a sound wave */
+  .wave { width: 96px; height: 96px; border-radius: 24px; background: #0B0B0D; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .wave i { width: 8px; border-radius: 4px; background: var(--amber); height: 30px; transform-origin: center; }
+  .wave i:nth-child(2) { height: 46px; } .wave i:nth-child(3) { height: 36px; }
+  .wave em { display: flex; flex-direction: column; gap: 5px; margin-left: 6px; } .wave em u { display: block; height: 7px; border-radius: 4px; background: #fff; text-decoration: none; }
+  .slide.on .wave i { animation: bars 1.1s ease-in-out infinite; } .slide.on .wave i:nth-child(2) { animation-delay: .15s; } .slide.on .wave i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bars { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(.55); } }
+  .made { margin-top: 26px; text-align: center; font-family: Inter, system-ui, sans-serif; font-size: 14px; font-weight: 500; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+</style>
+</head>
+<body>
+
+<section id="home" class="screen">
+  <div class="brand">
+    <img class="logo" src="/icons/mark.svg" alt="">
+    <div class="word">Lyri<span>go</span></div>
+  </div>
+  <h1><span class="amber">Music</span> says<br>what words can’t.</h1>
+  <p class="fa tagline-fa" lang="fa"><span class="amber">موسیقی</span>، بیانگر ناگفتنی‌هاست.</p>
+  <p class="credit">Inspired by Victor Hugo</p>
+
+  <div class="steps">
+    <div class="step"><b>1</b><div><strong>Play a song on Spotify</strong><small><span class="amber">Open Spotify, then come back here.</span> Lyrigo finds the song automatically.</small></div></div>
+    <div class="step"><b>2</b><div><strong>Follow the lyrics in sync</strong><small>Each line with a natural Persian translation.</small></div></div>
+    <div class="step"><b>3</b><div><strong>Keep what you love</strong><small>Save songs and lines, even offline, and share them.</small></div></div>
+  </div>
+
+  <div class="setup" id="setupBox">
+    <label for="clientId">Paste your Spotify Client ID (only needed once)</label>
+    <input id="clientId" autocomplete="off" spellcheck="false" placeholder="e.g. 3f9a…">
+    <button class="primary" id="saveId">Save</button>
+  </div>
+
+  <div class="spacer"></div>
+  <button class="primary" id="connect" style="display:none">Connect Spotify</button>
+  <p class="note" id="homeNote">Free · Synced lyrics with Persian translation</p>
+</section>
+
+<section id="splash" class="screen" aria-label="Lyrigo">
+  <div class="splash-inner">
+    <div class="brand splash-brand"><img class="splash-mark" src="/icons/mark.svg" alt=""><div class="word">Lyri<span>go</span></div></div>
+    <h1><span class="amber">Music</span> says<br>what words can’t.</h1>
+    <p class="fa tagline-fa" lang="fa"><span class="amber">موسیقی</span>، بیانگر ناگفتنی‌هاست.</p>
+    <p class="credit">Inspired by Victor Hugo</p>
+  </div>
+</section>
+
+<section id="tour" class="screen" aria-label="Welcome tour">
+  <div class="tour-top"><button class="tour-skip" id="tourSkip">Skip</button></div>
+  <div class="tour-slides">
+    <div class="slide on">
+      <div class="bubble-area"><div class="bubble"><div class="mini"><div><b>Dans la rue</b><i>در خیابان</i></div><div class="now"><b>Les étoiles me parlent</b><i>ستارگان با من سخن می‌گویند</i></div><div><b>Et je n’ai plus peur</b><i>و دیگر نمی‌ترسم</i></div></div><span class="tapdot"></span></div></div>
+      <div class="tour-text"><h2>Lyrics that follow your song</h2><p><span class="amber">Open Spotify, then come back here.</span> Each line appears in sync, with Persian under it. Tap a line to jump there.</p></div>
+    </div>
+    <div class="slide">
+      <div class="bubble-area"><div class="bubble"><div class="hold"><div class="hcard"><b>Les étoiles me parlent</b><i>ستارگان با من سخن می‌گویند</i></div><div class="menu2"><div>Save line <span>☆</span></div><div>Share as image <span>⇪</span></div></div></div></div></div>
+      <div class="tour-text"><h2>Hold a line to keep it</h2><p>Save it in My lines, or share it as an image in different styles.</p></div>
+    </div>
+    <div class="slide">
+      <div class="bubble-area"><div class="bubble red"><div class="favs"><svg viewBox="0 0 24 24"><path fill="#FF4D5E" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><div class="tags"><span>✈︎ Offline</span><span class="y">▶ Spotify</span></div></div></div></div>
+      <div class="tour-text"><h2>Your favourites, anywhere</h2><p>Tap ♥ to save a song. It works offline, and one tap plays it on Spotify.</p></div>
+    </div>
+    <div class="slide">
+      <div class="bubble-area"><div class="bubble"><div class="wave"><i></i><i></i><i></i><em><u style="width:30px"></u><u style="width:21px"></u><u style="width:26px"></u></em></div></div></div>
+      <div class="tour-text"><h2>Now, let the <span class="amber">music</span> speak.</h2><div class="fa" lang="fa">حالا بگذار <span class="amber">موسیقی</span> سخن بگوید.</div></div>
+    </div>
+  </div>
+  <div class="tour-nav" id="tourNav">
+    <button class="arrow" id="tourPrev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="dots" id="tourDots"><i class="on"></i><i></i><i></i><i></i></div>
+    <button class="arrow" id="tourNext" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="go" id="tourGo">Let’s go</button>
+  </div>
+</section>
+
+<section id="player" class="screen">
+  <div class="glow" id="glow"></div>
+  <div class="top">
+    <img class="art" id="art" alt="">
+    <div class="meta">
+      <div class="title" id="title"><span>Waiting for Spotify…</span></div>
+      <div class="artist" id="artist"></div>
+      <div class="status-line" id="hint"></div>
+    </div>
+    <button class="icon-btn" id="favBtn" aria-label="Save this song to Favorites"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path id="favPath" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg></button>
+    <button class="pill on" id="faToggle" aria-label="Show or hide Persian">فا</button>
+  </div>
+  <div class="views">
+  <div class="view on" id="vLyrics">
+  <div class="lyrics" id="lyrics"><div class="status">Play a song on Spotify (phone or computer).</div></div>
+  <button class="back-now" id="backNow">Back to now ↓</button>
+  <div class="bottom">
+    <div class="seek" id="seek" aria-label="Song position"><div class="bar"><div id="bar"></div></div></div>
+    <div class="times"><span id="pos">0:00</span><span class="sync"><button id="syncMinus" aria-label="Lyrics earlier">−0.5</button><span id="syncLabel">Lyrics sync</span><button id="syncPlus" aria-label="Lyrics later">+0.5</button></span><span id="dur">0:00</span></div>
+    <div class="controls">
+      <button class="ctl small" id="loopBtn" aria-label="Repeat the current line"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><text x="12" y="14.5" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="Inter, sans-serif" font-weight="700">1</text></svg></button>
+      <button class="ctl" id="prevBtn" aria-label="Previous song"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button class="ctl play" id="playBtn" aria-label="Play or pause"><svg id="playIcon" width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+      <button class="ctl" id="nextBtn" aria-label="Next song"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+      <button class="ctl small" id="back5Btn" aria-label="Back 5 seconds"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><text x="12.5" y="15.5" font-size="7.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="Inter, sans-serif" font-weight="700">5</text></svg></button>
+    </div>
+  </div>
+  </div>
+
+  <div class="view" id="vNext">
+    <h2>Up next</h2>
+    <p class="lead">Lyrigo prepares the next songs in your queue while you listen, so they open instantly.</p>
+    <div id="nextList"></div>
+  </div>
+
+  <div class="view" id="vFav">
+    <div class="fav-head"><h2 style="margin:4px 0;flex:1">Favorites</h2><div class="seg" id="segFav"><button data-v="songs">Songs</button><button data-v="lines">My lines</button></div></div>
+    <div id="favSongs">
+      <p class="lead">Tap a song to play it on Spotify. Saved songs keep their lyrics and Persian, so they work offline too.</p>
+      <div class="fav-actions" id="favActions"><button class="pa" id="playAll"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Play all</button><button class="sh" id="shuffleAll"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</button></div>
+      <div id="favList"></div>
+    </div>
+    <div id="favLines" style="display:none">
+      <p class="lead">Hold any lyric line for a moment to save it here. Tap a saved line to hear it again.</p>
+      <div id="lineList"></div>
+    </div>
+  </div>
+
+  <div class="view" id="vSet">
+    <h2>Settings</h2>
+    <h3>Lyrics</h3>
+    <div class="set"><div><div class="lbl">Persian translation</div></div><div class="seg" id="segFa"><button data-v="show">Show</button><button data-v="hide">Hide</button></div></div>
+    <div class="set"><div><div class="lbl">Text size</div></div><div class="seg" id="segSize"><button data-v="s">S</button><button data-v="m">M</button><button data-v="l">L</button></div></div>
+    <div class="set"><div><div class="lbl">Lyrics sync for this song</div><div class="sub" id="syncInfo">No adjustment</div></div><button class="btn2" id="syncReset">Reset</button></div>
+    <div class="set"><div><div class="lbl">Line progress fill</div><div class="sub">The current line fills with yellow as it’s sung</div></div><div class="seg" id="segFill"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <div class="set"><div><div class="lbl">Practice mode</div><div class="sub">Lyrics are blurred: read the Persian, guess, tap to reveal</div></div><div class="seg" id="segPractice"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <h3>Listening</h3>
+    <div class="set"><div><div class="lbl">Prepare next songs</div><div class="sub">Translate upcoming songs in advance</div></div><div class="seg" id="segPre"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <div class="set"><div><div class="lbl">Welcome tour</div><div class="sub">The short intro you saw at the start</div></div><button class="btn2" id="tourAgain">Show</button></div>
+    <h3>Storage</h3>
+    <div class="set"><div><div class="lbl">Saved songs on this phone</div><div class="sub" id="storeInfo"></div></div><button class="btn2" id="clearCache">Clear</button></div>
+    <h3>Account</h3>
+    <div class="set"><div><div class="lbl">Spotify</div><div class="sub">Connected</div></div><button class="btn2 danger" id="logout">Disconnect</button></div>
+    <div class="about">
+      <div><b style="color:var(--text)">Lyri<span class="amber">go</span></b> · version 1.0</div>
+      <div>Lyrics from LRCLIB · Persian translation by Google Gemini</div>
+    </div>
+    <div class="made" lang="fr">Fait avec <svg width="15" height="15" viewBox="0 0 24 24" aria-label="amour" role="img"><path fill="#F2B33D" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg> à Montréal</div>
+  </div>
+  </div>
+
+  <nav class="tabs" aria-label="Sections">
+    <button class="tab on" data-view="vLyrics" aria-label="Lyrics"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h13"/></svg></button>
+    <button class="tab" data-view="vNext" aria-label="Up next"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M4 12h12M4 18h7"/><path d="M17 15l4 3-4 3z" fill="currentColor"/></svg></button>
+    <button class="tab" data-view="vFav" aria-label="Favorites"><svg width="22" height="22" viewBox="0 0 24 24" stroke-width="2" stroke-linejoin="round"><path class="heart" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg></button>
+    <button class="tab" data-view="vSet" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </nav>
+</section>
+
+<div class="ctx" id="ctx"></div>
+<div class="sheet" id="sheet"><div class="sheet-card" id="sheetCard"></div></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
