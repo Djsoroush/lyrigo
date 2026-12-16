@@ -1,0 +1,4 @@
+.gemini-key
+cache/
+node_modules/
+.wrangler/
