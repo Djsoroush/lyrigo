@@ -1,0 +1,6 @@
+{
+  "name": "lyrigo",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2025-09-01",
+  "kv_namespaces": [{ "binding": "CACHE", "id": "a0b189b8b8464deda2581aeb43106be4" }]
+}
