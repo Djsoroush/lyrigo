@@ -559,7 +559,7 @@ function open(opts) {
   const seen = () => { if (!document.hidden && alive && isVideo() && !busy) v.play().catch(() => {}); }; document.addEventListener('visibilitychange', seen);
   function close() { if (!alive) return; alive = false; live = null; document.removeEventListener('visibilitychange', seen); v.pause(); if (v.src) URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); if (url) URL.revokeObjectURL(url); host.remove(); if (opts.onClose) opts.onClose(); }
   bx.onclick = () => { if (!busy) close(); };
-  showPlay(); refresh().then(() => { panel(); if (opts.media) load(opts.media); else pickLines(true); if (!clipType()) { say('This browser can’t make videos. On iPhone, update iOS and use Safari.', 0); if (startNote) startNote.textContent = tagText.textContent; } }); loop();
+  showPlay(); refresh().then(() => { panel(); if (opts.media) load(opts.media).then(() => { if (opts.hint && media && alive) say(opts.hint, 6000); }); else pickLines(true); if (!clipType()) { say('This browser can’t make videos. On iPhone, update iOS and use Safari.', 0); if (startNote) startNote.textContent = tagText.textContent; } }); loop();
   live = { close, load, state: () => ({ text, moved, view, O, plan: plan(), song: songPlan(), trim, length: length(), out, a, b, lang, tab, sub, playing, title, mine, fit, need: need(), start: startAt(), short: shortClip() }) };
 }
 window.LyrigoClip = { open, close: () => live && live.close(), state: () => live && live.state() };

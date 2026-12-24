@@ -227,6 +227,8 @@
   .pick .n { width: 22px; height: 22px; border-radius: 11px; border: 2px solid #3A3F4E; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; }
   .pick.on .n { background: var(--amber); border-color: var(--amber); color: var(--bg); }
   .pick-list { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .demo-make { display: none; width: 100%; height: 44px; margin: 0 0 12px; border: 1.5px solid var(--amber); border-radius: 22px; background: rgba(242,179,61,.12); color: var(--amber); font-weight: 700; font-size: 15px; align-items: center; justify-content: center; gap: 8px; }
+  body.demo .demo-make { display: flex; } body.demo .back-now { bottom: 206px; }
   .demo-link { display: block; margin-top: 14px; padding: 10px; text-align: center; color: var(--amber); font-weight: 600; font-size: 15px; text-decoration: none; }
   /* Welcome tour */
   #tour { padding: calc(14px + env(safe-area-inset-top)) 26px calc(22px + env(safe-area-inset-bottom)); }
@@ -277,6 +279,14 @@
   .tags { display: flex; gap: 6px; } .tags span { font-size: 11.5px; font-weight: 700; padding: 5px 10px; border-radius: 10px; background: #232734; } .tags span.y { background: var(--amber); color: var(--bg); }
   .slide.on .tags span { animation: slidein .6s ease both; } .slide.on .tags span + span { animation-delay: .2s; }
   @keyframes slidein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  /* demo slide: a small story, its lines appear one after the other */
+  .story { position: relative; width: 112px; height: 184px; border-radius: 16px; padding: 34px 8px 0; box-sizing: border-box; text-align: center; background: linear-gradient(#1a1f4a, #5a2f45 70%, #7a4a35); box-shadow: 0 0 0 2px #3A3F4E; }
+  .story b { display: block; font-size: 11px; line-height: 1.3; color: #fff; } .story i { display: block; margin: 2px 0 10px; font-style: normal; font-size: 9.5px; direction: rtl; color: #FFD166; font-family: Vazirmatn, sans-serif; }
+  .story s { position: absolute; left: 10px; bottom: 12px; height: 4px; width: 92px; border-radius: 2px; background: var(--amber); transform-origin: left; }
+  .slide.on .story b, .slide.on .story i { animation: storyin 4s ease infinite both; } .slide.on .story i + b, .slide.on .story i + b + i { animation-name: storyin2; } .slide.on .story s { animation: storybar 4s linear infinite; }
+  @keyframes storyin { 0%, 8% { opacity: 0; } 18%, 100% { opacity: 1; } }
+  @keyframes storyin2 { 0%, 45% { opacity: 0; } 55%, 100% { opacity: 1; } }
+  @keyframes storybar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   /* slide 4: logo bars rise like a sound wave */
   .wave { width: 96px; height: 96px; border-radius: 24px; background: #0B0B0D; display: flex; align-items: center; justify-content: center; gap: 5px; }
   .wave i { width: 8px; border-radius: 4px; background: var(--amber); height: 30px; transform-origin: center; }
@@ -328,7 +338,7 @@
 <section id="tour" class="screen" aria-label="Welcome tour">
   <div class="tour-top"><button class="tour-skip" id="tourSkip">Skip</button></div>
   <div class="tour-slides">
-    <div class="slide on">
+    <div class="slide on" id="tourFirst">
       <div class="bubble-area"><div class="bubble"><div class="mini"><div><b>Dans la rue</b><i>در خیابان</i></div><div class="now"><b>Les étoiles me parlent</b><i>ستارگان با من سخن می‌گویند</i></div><div><b>Et je n’ai plus peur</b><i>و دیگر نمی‌ترسم</i></div></div><span class="tapdot"></span></div></div>
       <div class="tour-text"><h2>Lyrics that follow your song</h2><p><span class="amber">Open Spotify, then come back here.</span> Each line appears in sync, with Persian under it. Tap a line to jump there.</p></div>
     </div>
@@ -336,7 +346,11 @@
       <div class="bubble-area"><div class="bubble"><div class="hold"><div class="hcard"><b>Les étoiles me parlent</b><i>ستارگان با من سخن می‌گویند</i></div><div class="menu2"><div>Save line <span>☆</span></div><div>Share as image <span>⇪</span></div></div></div></div></div>
       <div class="tour-text"><h2>Hold a line to keep it</h2><p>Save it in My lines, or share it as an image in different styles.</p></div>
     </div>
-    <div class="slide">
+    <div class="slide" data-only="demo">
+      <div class="bubble-area"><div class="bubble"><div class="story"><b>Les étoiles me parlent</b><i>ستارگان با من سخن می‌گویند</i><b>Et je n’ai plus peur</b><i>و دیگر نمی‌ترسم</i><s></s></div></div></div>
+      <div class="tour-text"><h2>Turn lines into a <span class="amber">video</span></h2><p>Put 1 to 3 lines on a photo or clip. Each line appears at the moment it is sung. Everything is made on your device.</p></div>
+    </div>
+    <div class="slide" data-only="app">
       <div class="bubble-area"><div class="bubble red"><div class="favs"><svg viewBox="0 0 24 24"><path fill="#FF4D5E" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg><div class="tags"><span>✈︎ Offline</span><span class="y">▶ Spotify</span></div></div></div></div>
       <div class="tour-text"><h2>Your favourites, anywhere</h2><p>Tap ♥ to save a song. It works offline, and one tap plays it on Spotify.</p></div>
     </div>
@@ -347,7 +361,7 @@
   </div>
   <div class="tour-nav" id="tourNav">
     <button class="arrow" id="tourPrev" aria-label="Previous"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="dots" id="tourDots"><i class="on"></i><i></i><i></i><i></i></div>
+    <div class="dots" id="tourDots"></div>
     <button class="arrow" id="tourNext" aria-label="Next"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
     <button class="go" id="tourGo">Let’s go</button>
   </div>
@@ -370,6 +384,7 @@
   <div class="lyrics" id="lyrics"><div class="status">Play a song on Spotify (phone or computer).</div></div>
   <button class="back-now" id="backNow">Back to now ↓</button>
   <div class="bottom">
+    <button class="demo-make" id="demoMake"></button>
     <div class="seek" id="seek" aria-label="Song position"><div class="bar"><div id="bar"></div></div></div>
     <div class="times"><span id="pos">0:00</span><span class="sync"><button id="syncMinus" aria-label="Lyrics earlier">−0.5</button><span id="syncLabel">Lyrics sync</span><button id="syncPlus" aria-label="Lyrics later">+0.5</button></span><span id="dur">0:00</span></div>
     <div class="controls">
@@ -421,7 +436,7 @@
     <h3>Account</h3>
     <div class="set"><div><div class="lbl">Spotify</div><div class="sub" id="accountInfo">Connected</div></div><button class="btn2 danger" id="logout">Disconnect</button></div>
     <div class="about">
-      <div><b style="color:var(--text)">Lyri<span class="amber">go</span></b> · version 1.9</div>
+      <div><b style="color:var(--text)">Lyri<span class="amber">go</span></b> · version 1.9.1</div>
       <div>Lyrics from LRCLIB · Persian translation by Google Gemini</div>
     </div>
     <div class="made" lang="fr">Fait avec <svg width="15" height="15" viewBox="0 0 24 24" aria-label="amour" role="img"><path fill="#F2B33D" d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.6 5c2.1 0 3.6 1.2 5.4 3.2C13.8 6.2 15.3 5 17.4 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg> à Montréal</div>

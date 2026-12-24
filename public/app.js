@@ -697,11 +697,14 @@ function videoLines(track, dur) {
     }).filter((x) => x && x.en);
   } catch (e) { return []; }
 }
-function shareVideo(d, index) {
+function shareVideo(d, index, to) {
   const list = videoLines(d.track, d.dur), en = clean(d.en);
   let at = index != null && list[index] && list[index].en === en ? index : list.findIndex((x) => x.en === en && x.t === d.t); if (at < 0) at = list.findIndex((x) => x.en === en);
   if (at < 0) { list.unshift({ en, fa: clean(d.fa || ''), t: null, end: null }); at = 0; }
-  LyrigoClip.open({ lines: list, at, title: d.name, artist: d.artist, offset: Number(store.get('off_' + d.track) || 0) });
+  const opts = { lines: list, at, title: d.name, artist: d.artist, offset: Number(store.get('off_' + d.track) || 0) };
+  if (to) opts.to = to;
+  if (DEMO) return demoVideo(opts);
+  LyrigoClip.open(opts);
 }
 const SHARE = {};
 async function makeShareImage(o) {
@@ -1289,7 +1292,9 @@ function frame() {
 /* ---------- Welcome tour (shown once after the first login) ---------- */
 function runTour() {
   return new Promise((done) => {
-    const slides = [...document.querySelectorAll('#tour .slide')], dots = [...document.querySelectorAll('#tourDots i')];
+    const slides = [...document.querySelectorAll('#tour .slide')].filter((sl) => (sl.dataset.only || (DEMO ? 'demo' : 'app')) === (DEMO ? 'demo' : 'app'));
+    $('tourDots').replaceChildren(...slides.map(() => el('i')));
+    const dots = [...$('tourDots').children];
     let k = 0;
     const go = (n) => {
       k = Math.max(0, Math.min(slides.length - 1, n));
@@ -1341,7 +1346,23 @@ function demoStep(n) {
   const at = DEMO_ITEMS.findIndex((t) => t.id === S.trackId);
   playDemo(DEMO_ITEMS[(at + n + DEMO_ITEMS.length) % DEMO_ITEMS.length].id);
 }
-function startDemo() {
+// The video editor opens with a sample picture, so a visitor sees a result at once. The clock waits meanwhile.
+async function demoVideo(opts) {
+  const was = S.playing;
+  S.progress = position(); S.at = performance.now(); S.playing = false;
+  opts.onClose = () => { S.at = performance.now(); S.playing = was; };
+  opts.hint = 'Sample picture. Use your own in “Video”.';
+  try { const r = await fetch('/demo-photo.jpg'); if (r.ok) opts.media = await r.blob(); } catch (e) {} // without it, the visitor chooses a picture
+  LyrigoClip.open(opts);
+}
+function demoMake() {
+  if (!S.lines.length) return;
+  const c = openSheet(), i = Math.max(0, S.current);
+  c.append(el('div', 'title2', 'Make a video or photo'), el('div', 'small', 'From the lines you see now. Everything is made on your device.'));
+  c.append(act('🎬  Video, in time with the song', 'primary2', () => { closeSheet(); const at = Math.min(i, Math.max(0, S.lines.length - 3)); shareVideo(lineData(at), at, at + 2); }),
+    act('🖼️  Photo card', '', () => shareLine(lineData(i))), act('Cancel', 'cancel', closeSheet));
+}
+async function startDemo() {
   S.offline = true; hasKey = true;
   for (const s of DEMO_SONGS) {
     const d = demoData(s);
@@ -1349,6 +1370,11 @@ function startDemo() {
   }
   $('devSyncBox').style.display = 'none';
   $('accountInfo').textContent = 'Not connected: this is the demo'; $('logout').textContent = 'Leave the demo';
+  document.body.classList.add('demo');
+  $('demoMake').textContent = '🎬  Make a video or photo';
+  $('demoMake').addEventListener('click', demoMake);
+  $('tourFirst').querySelector('p').textContent = 'This demo plays two invented songs, without sound. Each line appears in sync, with Persian under it. Tap a line to jump there.';
+  if (store.get('tour') !== 'done') await runTour();
   show('player');
   playDemo(DEMO_ITEMS[0].id);
   setInterval(() => { if (S.playing && !S.loop && position() >= S.duration) demoStep(1); }, 500);
