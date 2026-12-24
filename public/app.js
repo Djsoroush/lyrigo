@@ -4,11 +4,33 @@ const DEFAULT_CLIENT_ID = 'bcb898ad8aad4d15b996bf6f445d32c1'; // Lyrigo's Spotif
 const SCOPES = 'user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const $ = (id) => document.getElementById(id);
 // Layout follows the real screen through CSS (top/bottom: 0).
+// The demo keeps its own favorites and settings, apart from the real ones.
+const DEMO = new URLSearchParams(location.search).has('demo');
+const SAVE = DEMO ? 'lyrigodemo_' : 'lyrigo_';
 const store = {
-  get: (k) => localStorage.getItem('lyrigo_' + k) || (k === 'client_id' ? DEFAULT_CLIENT_ID : null),
-  set: (k, v) => localStorage.setItem('lyrigo_' + k, v),
-  del: (k) => localStorage.removeItem('lyrigo_' + k)
+  get: (k) => localStorage.getItem(SAVE + k) || (k === 'client_id' ? DEFAULT_CLIENT_ID : null),
+  // When the phone's storage is full, songs that are easy to download again make room.
+  set: (k, v) => {
+    for (;;) {
+      try { return localStorage.setItem(SAVE + k, v); } catch (e) { if (!dropOneSong(k)) throw e; }
+    }
+  },
+  del: (k) => localStorage.removeItem(SAVE + k)
 };
+
+// Everything saved for one song. Favorites, songs with saved lines and the song on screen are never removed.
+const SONG_KEY = new RegExp('^' + SAVE + '(tr|ly|st|nolyrics|off|gl)_(.+)$');
+function removableSongKeys() {
+  const keep = new Set(getFavs().map((f) => f.id).concat(getMyLines().map((d) => d.track), S.trackId));
+  return Object.keys(localStorage).filter((k) => { const m = k.match(SONG_KEY); return m && !keep.has(m[2]); });
+}
+function dropOneSong(saving) {
+  const keys = removableSongKeys().filter((k) => k !== SAVE + saving);
+  if (!keys.length) return false;
+  const id = keys[0].match(SONG_KEY)[2];
+  keys.filter((k) => k.match(SONG_KEY)[2] === id).forEach((k) => localStorage.removeItem(k));
+  return true;
+}
 
 /* ---------- Spotify login (PKCE, no secret needed) ---------- */
 function randomString(n) {
@@ -32,7 +54,11 @@ async function requestToken(params) {
   const r = await fetch('https://accounts.spotify.com/api/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params)
   });
-  if (!r.ok) throw new Error('Spotify login failed (' + r.status + ')');
+  if (!r.ok) {
+    const err = new Error('Spotify login failed (' + r.status + ')');
+    try { err.code = (await r.json()).error; } catch (e) {}
+    throw err;
+  }
   const t = await r.json();
   store.set('access', t.access_token);
   if (t.refresh_token) store.set('refresh', t.refresh_token);
@@ -40,28 +66,51 @@ async function requestToken(params) {
 }
 async function finishLogin() {
   const q = new URLSearchParams(location.search);
-  if (!q.get('code')) return false;
+  if (!q.get('code') && !q.get('error')) return false;
+  history.replaceState(null, '', '/');
+  if (q.get('error')) throw new Error('Spotify was not connected');
   await requestToken({
     grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT,
     client_id: store.get('client_id'), code_verifier: store.get('verifier')
   });
-  history.replaceState(null, '', '/');
   return true;
 }
 async function accessToken() {
   if (Date.now() > Number(store.get('expires') || 0)) {
-    await requestToken({ grant_type: 'refresh_token', refresh_token: store.get('refresh'), client_id: store.get('client_id') });
+    // Only one renewal at a time: Spotify can replace the refresh token on every use.
+    if (!renewing) renewing = renewToken().finally(() => { renewing = null; });
+    await renewing;
   }
   return store.get('access');
+}
+let renewing = null;
+async function renewToken() {
+  const used = store.get('refresh');
+  if (!used) throw new Error('Not connected');
+  try {
+    await requestToken({ grant_type: 'refresh_token', refresh_token: used, client_id: store.get('client_id') });
+  } catch (e) {
+    if (e.code !== 'invalid_grant') throw e; // no internet or Spotify is busy: try again later
+    if (store.get('refresh') !== used) return; // another open tab has just renewed it
+    signedOut();
+    throw e;
+  }
+}
+// Spotify ends every sign-in after 6 months. Favorites, saved lines and songs stay on the phone.
+function signedOut() {
+  ['access', 'refresh', 'expires', 'verifier'].forEach((k) => store.del(k));
+  closeSheet(); closeCtx(); showHome();
+  $('homeNote').textContent = 'Your Spotify sign-in has ended. Connect again to continue. Your favorites and saved lines are still here.';
 }
 async function spotify(method, path) {
   const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + await accessToken() } });
   if (r.status === 401) store.set('expires', '0'); // refresh on next call
+  if (r.status === 429) S.waitUntil = Date.now() + Math.max(10, Number(r.headers.get('Retry-After')) || 0) * 1000; // Spotify asks for a pause
   return r;
 }
 
 /* ---------- Playback sync ---------- */
-const S = { device: null, empty: 0, cardIdx: -1, trackId: null, progress: 0, at: 0, playing: false, duration: 0, lines: [], synced: false, current: -2, loop: false, loopIdx: -1, lastLoop: 0, shownPlay: null };
+const S = { moves: 0, waitUntil: 0, device: null, empty: 0, cardIdx: -1, trackId: null, progress: 0, at: 0, playing: false, duration: 0, lines: [], synced: false, current: -2, loop: false, loopIdx: -1, lastLoop: 0, shownPlay: null };
 
 function position() {
   return S.progress + (S.playing ? performance.now() - S.at : 0);
@@ -73,11 +122,16 @@ function fmt(ms) {
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
+let polling = false;
 async function poll() {
-  if (S.offline) return;
+  if (S.offline || polling || !store.get('refresh') || Date.now() < (S.waitUntil || 0)) return;
+  polling = true;
+  const moves = S.moves;
   try {
     const r = await spotify('GET', '/me/player?additional_types=track');
+    if (r.status === 403) return notInvited();
     if (!r.ok) return;
+    if (S.offline || moves !== S.moves) return; // you pressed something meanwhile: this answer is already old
     const d = r.status === 204 ? null : await r.json();
     if (!d || !d.item) {
       S.empty++;
@@ -88,9 +142,19 @@ async function poll() {
     S.empty = 0;
     if (d.device && d.device.id) S.device = d.device.id;
     S.progress = d.progress_ms; S.at = performance.now(); S.playing = d.is_playing; S.duration = d.item.duration_ms;
-    if (d.item.id !== S.trackId) loadTrack(d.item);
-  } catch (e) { /* offline for a moment: the clock keeps running */ }
+    const id = trackKey(d.item);
+    if (id !== S.trackId) loadTrack({ ...d.item, id });
+  } catch (e) { /* offline for a moment: the clock keeps running */ } finally { polling = false; }
 }
+// Spotify only answers for people added to Lyrigo's list, so say it instead of waiting forever.
+function notInvited() {
+  S.waitUntil = Date.now() + 30000;
+  if (S.trackId) return;
+  setTitle('Not on the guest list yet');
+  showStatus('Spotify didn’t let this account in. Lyrigo is a small private app: ask the person who shared it with you to add your Spotify email. After that, open Lyrigo again.');
+}
+// Songs from your own files have no Spotify ID, so their address becomes their name here.
+function trackKey(item) { return item.id || 'local:' + (item.uri || item.name); }
 
 function idle(msg) {
   if (S.trackId === null && $('lyrics').dataset.msg === msg) return;
@@ -126,10 +190,13 @@ async function getLyrics(item) {
     album_name: item.album ? item.album.name : '', duration: String(Math.round(item.duration_ms / 1000))
   });
   let data = null;
-  try { const r = await fetch('/api/lyrics?' + q); if (r.ok) data = await r.json(); } catch (e) {}
+  try {
+    const r = await fetch('/api/lyrics?' + q);
+    if (r.ok) data = await r.json(); else if (r.status !== 404) return { failed: true };
+  } catch (e) { return { failed: true }; } // no answer is not the same as "no lyrics"
   if (data && (data.syncedLyrics || data.plainLyrics || data.instrumental)) {
     data = { syncedLyrics: data.syncedLyrics, plainLyrics: data.plainLyrics, instrumental: data.instrumental };
-    try { store.set('ly_' + item.id, JSON.stringify(data)); } catch (e) {}
+    try { store.set('ly_' + item.id, JSON.stringify(data)); store.del('nolyrics_' + item.id); } catch (e) {}
     return data;
   }
   return null;
@@ -141,9 +208,9 @@ function linesOf(data) {
   return [];
 }
 
-async function loadTrack(item) {
+async function loadTrack(item, tries = 0) {
   const id = item.id;
-  S.trackId = id; S.lines = []; S.current = -2; S.scrolledTo = -1; S.offset = Number(store.get('off_' + id) || 0); showOffset(); translateSong.retried = null; S.loop = false; S.loopIdx = -1; $('loopBtn').classList.remove('on');
+  S.trackId = id; S.lines = []; S.synced = false; S.current = -2; S.scrolledTo = -1; S.offset = Number(store.get('off_' + id) || 0); showOffset(); translateSong.retried = null; S.loop = false; S.loopIdx = -1; $('loopBtn').classList.remove('on');
   setTitle(item.name);
   $('artist').textContent = item.artists.map((a) => a.name).join(', ');
   const img = item.album && item.album.images && item.album.images[item.album.images.length > 1 ? 1 : 0];
@@ -152,11 +219,17 @@ async function loadTrack(item) {
   $('dur').textContent = fmt(item.duration_ms);
   S.item = { id, name: item.name, artist: $('artist').textContent, img: img ? img.url : '', dur: item.duration_ms, album: item.album ? item.album.name : '', first: item.artists[0].name };
   showFav();
-  showStatus('Finding lyrics…');
+  if (!tries) showStatus('Finding lyrics…');
 
   const data = await getLyrics(item);
   if (S.trackId !== id) return; // song changed while loading
 
+  if (data && data.failed) {
+    if (S.offline || tries >= 5) return showStatus('Lyrigo can’t reach the lyrics library right now. Check your internet, then play the song again.');
+    showStatus('Lyrigo can’t reach the lyrics library. Trying again…');
+    setTimeout(() => { if (S.trackId === id && !S.lines.length) loadTrack(item, tries + 1); }, 3000 * 2 ** tries);
+    return;
+  }
   if (data && data.instrumental) return showStatus('♪ Instrumental — no lyrics.');
   S.lines = linesOf(data);
   S.synced = !!(data && data.syncedLyrics);
@@ -200,18 +273,29 @@ function renderLines() {
 
 /* ---------- Persian translation ---------- */
 let hasKey = false;
-// One quick request per new song; results are saved on the phone.
-async function fetchTranslation(id, title, artist, texts, mode) {
+// A translation with missing lines is used, but asked again after a day.
+function savedTranslation(key, count) {
+  try {
+    const saved = JSON.parse(store.get(key));
+    const full = new Set(saved.lines.filter((r) => r.fa || r.phrase != null).map((r) => r.i)).size >= count;
+    return { ...saved, fresh: full || Date.now() - (saved.at || 0) < 864e5 };
+  } catch (e) { return null; }
+}
+// One quick request per new song; results are saved on the phone. Only the lyric lines are sent.
+async function fetchTranslation(id, texts, mode) {
   const key = (mode === 'study' ? 'st_' : 'tr_') + id;
-  const saved = store.get(key);
-  if (saved) return JSON.parse(saved);
+  const saved = savedTranslation(key, texts.length);
+  if (saved && saved.fresh) return saved;
+  try { return await askTranslation(key, texts, mode); } catch (e) { if (saved) return saved; throw e; }
+}
+async function askTranslation(key, texts, mode) {
   const r = await fetch('/api/translate', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await accessToken() },
-    body: JSON.stringify({ trackId: id, title, artist, lines: texts, mode })
+    body: JSON.stringify({ lines: texts, mode })
   });
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || 'failed');
-  try { store.set(key, JSON.stringify({ lines: data.lines })); } catch (e) {}
+  try { store.set(key, JSON.stringify({ lines: data.lines, at: Date.now() })); } catch (e) {}
   return data;
 }
 function applyRows(id, idx, rows, mode) {
@@ -223,32 +307,36 @@ function applyRows(id, idx, rows, mode) {
     if (mode !== 'study' && row.fa) { line.faEl.textContent = row.fa; line.faEl.classList.remove('wait'); }
   }
 }
+function stopWaiting() {
+  S.lines.forEach((l) => { if (l.faEl && l.faEl.classList.contains('wait')) { l.faEl.textContent = ''; l.faEl.classList.remove('wait'); } });
+}
 async function translateSong(id) {
   const idx = [];
   S.lines.forEach((l, i) => { if (l.text) idx.push(i); });
   if (!idx.length) return;
   if (!hasKey && !store.get('tr_' + id)) { $('hint').textContent = 'Persian translation is not set up yet.'; return; }
   const texts = idx.map((i) => S.lines[i].text);
-  const title = $('title').textContent, artist = $('artist').textContent;
   if (!store.get('tr_' + id)) {
     $('hint').textContent = 'Translating to Persian…';
     S.lines.forEach((l) => { if (l.text && l.faEl) { l.faEl.textContent = 'در حال ترجمه…'; l.faEl.classList.add('wait'); } });
   }
-  const faJob = fetchTranslation(id, title, artist, texts, 'fa').then((d) => {
+  const faJob = fetchTranslation(id, texts, 'fa').then((d) => {
     applyRows(id, idx, d.lines, 'fa');
+    if (S.trackId === id) stopWaiting();
     if (S.trackId === id) $('hint').textContent = defaultHint();
     translateSong.retried = null;
     return d;
   });
   try { await faJob; } catch (e) {
+    if (S.trackId !== id) return; // the song changed: the new one has its own translation
     if (!translateSong.retried) {
       translateSong.retried = id;
       $('hint').textContent = 'Translator is busy, trying again…';
       setTimeout(() => { if (S.trackId === id) translateSong(id); }, 3500);
       return;
     }
-    S.lines.forEach((l) => { if (l.faEl && l.faEl.classList.contains('wait')) { l.faEl.textContent = ''; l.faEl.classList.remove('wait'); } });
-    if (S.trackId === id) $('hint').textContent = 'Translation failed this time. Play the song again to retry.';
+    stopWaiting();
+    $('hint').textContent = 'Translation failed this time. Play the song again to retry.';
   }
   prefetchNext(id);
 }
@@ -265,14 +353,17 @@ async function prefetchNext(currentId) {
     for (const next of upcoming) {
       if (store.get('tr_' + next.id)) continue;
       S.preparing = next.id; if (curView === 'vNext') renderNext();
-      const lines = linesOf(await getLyrics(next)).filter((l) => l.text);
-      if (lines.length) await fetchTranslation(next.id, next.name, next.artists.map((a) => a.name).join(', '), lines.map((l) => l.text), 'fa');
+      const found = await getLyrics(next);
+      if (found && found.failed) continue;
+      const lines = linesOf(found).filter((l) => l.text);
+      if (lines.length) await fetchTranslation(next.id, lines.map((l) => l.text), 'fa');
       else store.set('nolyrics_' + next.id, '1');
     }
   } catch (e) {}
   S.preparing = null; if (curView === 'vNext') renderNext();
 }
 async function getQueue() {
+  if (DEMO) return DEMO_ITEMS.filter((t) => t.id !== S.trackId);
   const r = await spotify('GET', '/me/player/queue');
   if (!r.ok) return [];
   const q = await r.json();
@@ -281,6 +372,7 @@ async function getQueue() {
 /* ---------- Playback controls (Spotify Premium) ---------- */
 function deviceParam(sep) { return S.device ? sep + 'device_id=' + encodeURIComponent(S.device) : ''; }
 async function control(method, path) {
+  S.moves++;
   try {
     const r = await spotify(method, path + deviceParam(path.includes('?') ? '&' : '?'));
     if (r.status === 404) $('hint').textContent = 'Open Spotify on your phone first, then try again.';
@@ -292,13 +384,14 @@ $('playBtn').addEventListener('click', () => {
   if (S.playing) { S.progress = position(); S.playing = false; control('PUT', '/me/player/pause'); }
   else { S.at = performance.now(); S.playing = true; control('PUT', '/me/player/play'); }
 });
-$('nextBtn').addEventListener('click', () => S.offline ? offlineNote() : control('POST', '/me/player/next'));
-$('prevBtn').addEventListener('click', () => S.offline ? offlineNote() : control('POST', '/me/player/previous'));
+$('nextBtn').addEventListener('click', () => DEMO ? demoStep(1) : S.offline ? offlineNote() : control('POST', '/me/player/next'));
+$('prevBtn').addEventListener('click', () => DEMO ? demoStep(-1) : S.offline ? offlineNote() : control('POST', '/me/player/previous'));
 const OFFLINE_HINT = 'Offline mode · tap here to exit';
-function defaultHint() { return S.offline ? OFFLINE_HINT : ''; }
+function defaultHint() { return DEMO ? 'Demo song · no sound' : S.offline ? OFFLINE_HINT : ''; }
 function offlineNote() { $('hint').textContent = 'Offline mode · tap here to go back to Spotify'; }
 $('back5Btn').addEventListener('click', () => seek(Math.max(0, position() - 5000)));
 $('loopBtn').addEventListener('click', () => {
+  if (!S.synced || !S.lines.length) return flash('Repeat needs lyrics with timing.');
   S.loop = !S.loop;
   S.loopIdx = S.loop ? Math.max(0, S.current) : -1;
   $('loopBtn').classList.toggle('on', S.loop);
@@ -374,7 +467,8 @@ async function renderNext() {
 
 /* Favorites */
 function getFavs() { try { return JSON.parse(store.get('favs') || '[]'); } catch (e) { return []; } }
-function saveFavs(f) { store.set('favs', JSON.stringify(f)); }
+const STORAGE_FULL = 'Not saved: this phone’s storage for Lyrigo is full.';
+function saveFavs(f) { const old = getFavs(); store.set('favs', JSON.stringify(f)); noteChange('f', old, f); }
 function isFav(id) { return getFavs().some((f) => f.id === id); }
 function showFav() {
   const on = !!(S.item && isFav(S.item.id));
@@ -384,9 +478,11 @@ function showFav() {
 $('favBtn').addEventListener('click', () => {
   if (!S.item) return;
   let f = getFavs();
-  if (isFav(S.item.id)) f = f.filter((x) => x.id !== S.item.id);
-  else { f.unshift(S.item); $('hint').textContent = 'Saved to Favorites ♥'; setTimeout(() => { if ($('hint').textContent === 'Saved to Favorites ♥') $('hint').textContent = defaultHint(); }, 2000); }
-  saveFavs(f); showFav();
+  const removing = isFav(S.item.id);
+  if (removing) f = f.filter((x) => x.id !== S.item.id);
+  else f.unshift(S.item);
+  try { saveFavs(f); if (!removing) flash('Saved to Favorites ♥'); } catch (e) { flash(STORAGE_FULL); }
+  showFav();
   if (curView === 'vFav') renderFavs();
 });
 let favTab = 'songs';
@@ -439,6 +535,7 @@ async function playOnSpotify(body) {
   } catch (e) { return 'offline'; }
 }
 async function playFavorite(fav, positionMs) {
+  if (DEMO) return playDemo(fav.id, positionMs);
   $('hint').textContent = 'Opening on Spotify…';
   const body = { uris: ['spotify:track:' + fav.id] };
   if (positionMs) body.position_ms = Math.max(0, Math.round(positionMs));
@@ -451,6 +548,7 @@ async function playFavorite(fav, positionMs) {
 async function playList(shuffle) {
   let f = getFavs().slice(0, 100);
   if (!f.length) return;
+  if (DEMO) return playDemo(f[shuffle ? Math.floor(Math.random() * f.length) : 0].id);
   if (shuffle) for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; }
   $('hint').textContent = 'Opening on Spotify…';
   const res = await playOnSpotify({ uris: f.map((x) => 'spotify:track:' + x.id) });
@@ -509,10 +607,11 @@ function lineData(i) {
   return { track: S.item.id, t: S.synced ? l.t : null, en: clean(l.text), fa: clean((l.tr && l.tr.fa) || ''), name: S.item.name, artist: S.item.artist, img: S.item.img, dur: S.item.dur, album: S.item.album, first: S.item.first };
 }
 function getMyLines() { try { return JSON.parse(store.get('mylines') || '[]'); } catch (e) { return []; } }
-function saveMyLines(a) { store.set('mylines', JSON.stringify(a)); }
+function saveMyLines(a) { const old = getMyLines(); store.set('mylines', JSON.stringify(a)); noteChange('l', old, a); }
 const ICON_STAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
 const ICON_STAR_ON = ICON_STAR.replace('fill="none"', 'fill="currentColor"');
 const ICON_SHARE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const ICON_VIDEO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.5v9L15 13"/></svg>';
 function isSaved(d) { return getMyLines().some((x) => x.track === d.track && clean(x.en) === d.en); }
 function lineMenu(i) {
   if (!S.item) return;
@@ -524,12 +623,15 @@ function lineMenu(i) {
   const saved = isSaved(d);
   const save = el('button'); save.innerHTML = '<span></span>' + (saved ? ICON_STAR_ON : ICON_STAR); save.firstChild.textContent = saved ? 'Saved in My lines' : 'Save line';
   save.addEventListener('click', () => {
-    if (!saved) { const a = getMyLines(); a.unshift(Object.assign({}, d, { at: Date.now() })); saveMyLines(a); }
-    closeCtx(); flash(saved ? 'Already in My lines' : 'Saved to My lines ★');
+    closeCtx();
+    if (!saved) { const a = getMyLines(); a.unshift(Object.assign({}, d, { at: Date.now() })); try { saveMyLines(a); } catch (e) { return flash(STORAGE_FULL); } }
+    flash(saved ? 'Already in My lines' : 'Saved to My lines ★');
   });
   const share = el('button'); share.innerHTML = '<span>Share as image</span>' + ICON_SHARE;
   share.addEventListener('click', () => { closeCtx(); shareLine(d); });
-  menu.append(save, share);
+  const video = el('button'); video.innerHTML = '<span>Make a video</span>' + ICON_VIDEO;
+  video.addEventListener('click', () => { closeCtx(); shareVideo(d); });
+  menu.append(save, share, video);
   ov.append(card, menu); ov.classList.add('on');
   // Put the card where the line is, and the menu under it (or above, near the bottom of the screen)
   const r = line.el.getBoundingClientRect(), ch = card.offsetHeight, mh = menu.offsetHeight, H = window.innerHeight;
@@ -581,6 +683,25 @@ function songLines(track) {
     ((tr && tr.lines) || []).forEach((r) => { fa[r.i] = r.fa; });
     return lines.map((l, k) => ({ en: clean(l.text), fa: clean(fa[k] || '') })).filter((x) => x.en);
   } catch (e) { return []; }
+}
+// The same lines with their times, for the video editor.
+function videoLines(track, dur) {
+  try {
+    const all = linesOf(JSON.parse(store.get('ly_' + track) || 'null')), tr = JSON.parse(store.get('tr_' + track) || 'null'), fa = {};
+    ((tr && tr.lines) || []).forEach((r) => { fa[r.i] = r.fa; });
+    let k = -1;
+    return all.map((l, i) => {
+      if (!l.text) return null;
+      k++; const next = all[i + 1];
+      return { en: clean(l.text), fa: clean(fa[k] || ''), t: l.t, end: l.t == null ? null : next ? next.t : dur || null };
+    }).filter((x) => x && x.en);
+  } catch (e) { return []; }
+}
+function shareVideo(d, index) {
+  const list = videoLines(d.track, d.dur), en = clean(d.en);
+  let at = index != null && list[index] && list[index].en === en ? index : list.findIndex((x) => x.en === en && x.t === d.t); if (at < 0) at = list.findIndex((x) => x.en === en);
+  if (at < 0) { list.unshift({ en, fa: clean(d.fa || ''), t: null, end: null }); at = 0; }
+  LyrigoClip.open({ lines: list, at, title: d.name, artist: d.artist, offset: Number(store.get('off_' + d.track) || 0) });
 }
 const SHARE = {};
 async function makeShareImage(o) {
@@ -681,7 +802,9 @@ function drawShareSheet() {
   chips.append(cOrig, cFa, cLines);
   const go = el('button', 'act primary2', 'Share');
   const no = el('button', 'act cancel', 'Close');
-  c.append(stage, dots, chips, go, no);
+  const vid = el('button', 'act', 'Make a video instead'); vid.style.justifyContent = 'center';
+  vid.addEventListener('click', () => { const l = SHARE.list[SHARE.a], i = SHARE.a; closeSheet(); shareVideo(Object.assign({}, SHARE.d, { en: l.en, fa: l.fa }), i); });
+  c.append(stage, dots, chips, go, vid, no);
   const setDesign = (v) => { SHARE.design = (v + 2) % 2; refresh(); };
   prev.addEventListener('click', () => setDesign(SHARE.design - 1));
   next.addEventListener('click', () => setDesign(SHARE.design + 1));
@@ -834,10 +957,10 @@ function exitOffline(restart) {
   S.offline = false; S.trackId = null;
   if (restart !== false) poll();
 }
-$('hint').addEventListener('click', () => { if (S.offline) { exitOffline(); $('hint').textContent = ''; } });
+$('hint').addEventListener('click', () => { if (S.offline && !DEMO) { exitOffline(); $('hint').textContent = ''; } });
 
 /* Settings */
-function savedCount() { let n = 0; for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i).startsWith('lyrigo_tr_')) n++; return n; }
+function savedCount() { let n = 0; for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i).startsWith(SAVE + 'tr_')) n++; return n; }
 function markSeg(id, v) { document.querySelectorAll('#' + id + ' button').forEach((b) => b.classList.toggle('on', b.dataset.v === v)); }
 function applySize(v) { document.body.classList.remove('ts-s', 'ts-l'); if (v === 's' || v === 'l') document.body.classList.add('ts-' + v); }
 function renderSettings() {
@@ -847,6 +970,7 @@ function renderSettings() {
   markSeg('segFill', fillOn ? 'on' : 'off');
   markSeg('segPractice', store.get('practice') === 'on' ? 'on' : 'off');
   $('syncInfo').textContent = S.offset ? 'Shifted ' + (S.offset > 0 ? '+' : '') + (S.offset / 1000).toFixed(1) + ' s' : 'No adjustment';
+  renderSync();
   const n = savedCount();
   $('storeInfo').textContent = n + (n === 1 ? ' song' : ' songs') + ' with Persian saved · favorites and saved lines are always kept';
 }
@@ -855,18 +979,11 @@ document.querySelectorAll('#segSize button').forEach((b) => b.addEventListener('
 document.querySelectorAll('#segPre button').forEach((b) => b.addEventListener('click', () => { store.set('prefetch', b.dataset.v); renderSettings(); }));
 $('syncReset').addEventListener('click', () => { S.offset = 0; if (S.trackId) store.del('off_' + S.trackId); showOffset(); S.current = -2; renderSettings(); });
 $('clearCache').addEventListener('click', () => {
-  const keep = new Set(getFavs().map((f) => f.id).concat(getMyLines().map((d) => d.track)));
-  const remove = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    const m = k.match(/^lyrigo_(tr|ly|st|nolyrics|off|gl)_(.+)$/);
-    if (m && !keep.has(m[2]) && m[2] !== S.trackId) remove.push(k);
-  }
-  remove.forEach((k) => localStorage.removeItem(k));
+  removableSongKeys().forEach((k) => localStorage.removeItem(k));
   renderSettings();
 });
 $('logout').addEventListener('click', () => {
-  ['access', 'refresh', 'expires', 'verifier'].forEach((k) => store.del(k));
+  if (!DEMO) ['access', 'refresh', 'expires', 'verifier'].forEach((k) => store.del(k));
   location.href = '/';
 });
 applySize(store.get('size') || 'm');
@@ -881,12 +998,244 @@ document.querySelectorAll('#segFill button').forEach((b) => b.addEventListener('
 document.querySelectorAll('#segPractice button').forEach((b) => b.addEventListener('click', () => { store.set('practice', b.dataset.v); S.lines.forEach((l) => l.el && l.el.classList.remove('shown')); applyModes(); renderSettings(); }));
 applyModes();
 
+/* ---------- Device sync: favorites and My lines, matched through one private code ----------
+   Every song or line carries the time of its last change; the newest change wins on every device.
+   synccode = the code · syncmeta = { f: { id: {at, x?} }, l: { key: {at, x?} } } (x = removed) */
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEV = { busy: false, again: false, timer: null, state: '', last: 0, sent: '', sentAt: 0 };
+const lineKey = (d) => d.track + '|' + clean(d.en);
+const keyOf = (kind, d) => (kind === 'f' ? d.id : lineKey(d));
+const listOf = (kind) => (kind === 'f' ? getFavs() : getMyLines());
+function getMeta() { try { const m = JSON.parse(store.get('syncmeta')); if (m && m.f && m.l) return m; } catch (e) {} return { f: {}, l: {} }; }
+function setMeta(m) { store.set('syncmeta', JSON.stringify(m)); }
+function newCode() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => CODE_CHARS[x % 32]).join(''); }
+function showCode(c) { return c.replace(/(.{4})(?=.)/g, '$1-'); }
+
+// Called on every save: remembers when each song or line was added or removed.
+function noteChange(kind, before, after) {
+  if (!store.get('synccode')) return;
+  const m = getMeta(), was = new Set(before.map((d) => keyOf(kind, d))), is = new Set(after.map((d) => keyOf(kind, d)));
+  const stamp = (k, gone) => { const at = Math.max(Date.now(), ((m[kind][k] || {}).at || 0) + 1); m[kind][k] = gone ? { at, x: 1 } : { at }; };
+  is.forEach((k) => { if (!was.has(k)) stamp(k, false); });
+  was.forEach((k) => { if (!is.has(k)) stamp(k, true); });
+  setMeta(m);
+  clearTimeout(DEV.timer); DEV.timer = setTimeout(syncNow, 1200);
+}
+function localDoc() {
+  const m = getMeta(), doc = { v: 1, f: {}, l: {} };
+  for (const kind of ['f', 'l']) {
+    const list = listOf(kind);
+    for (const k of Object.keys(m[kind])) if (m[kind][k].x) doc[kind][k] = { at: m[kind][k].at, x: 1 };
+    // Songs saved before sync existed have no time yet: keep their order, older than any new change.
+    list.forEach((d, i) => { const k = keyOf(kind, d), e = m[kind][k]; doc[kind][k] = { at: e && !e.x ? e.at : e ? e.at + 1 : list.length - i, d }; });
+  }
+  return doc;
+}
+// Never trust what arrives: fixed fields, limited sizes, and covers only from Spotify.
+function tidy(raw) {
+  const out = { v: 1, f: {}, l: {} }, limit = Date.now() + 864e5, str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  for (const kind of ['f', 'l']) {
+    for (const e of Object.entries((raw && raw[kind]) || {}).slice(0, 5000)) {
+      const k = e[0], v = e[1];
+      if (!v || !Number.isFinite(v.at) || v.at > limit || k === '__proto__') continue;
+      if (v.x) { if (Date.now() - v.at < 180 * 864e5) out[kind][k] = { at: v.at, x: 1 }; continue; }
+      const d = v.d || {}, id = str(kind === 'f' ? d.id : d.track, 40);
+      if (!/^[A-Za-z0-9]+$/.test(id)) continue;
+      const img = /^https:\/\/[a-z0-9.-]+\.(scdn\.co|spotifycdn\.com)\//.test(d.img || '') ? str(d.img, 300) : '';
+      const song = { name: str(d.name, 300), artist: str(d.artist, 300), img, dur: num(d.dur), album: str(d.album, 300), first: str(d.first, 300) };
+      const item = kind === 'f' ? Object.assign({ id }, song)
+        : Object.assign({ track: id, t: d.t == null ? null : num(d.t), en: str(d.en, 600), fa: str(d.fa, 600) }, song, { at: num(d.at) });
+      out[kind][keyOf(kind, item)] = { at: v.at, d: item };
+    }
+  }
+  return out;
+}
+function mergeDocs(a, b) {
+  const out = { v: 1, f: {}, l: {} };
+  for (const kind of ['f', 'l']) {
+    for (const k of [...new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])].sort()) {
+      const x = a[kind][k], y = b[kind][k];
+      if (!x || !y) out[kind][k] = x || y;
+      else if (x.at !== y.at) out[kind][k] = x.at > y.at ? x : y;
+      else out[kind][k] = x.x ? x : y.x ? y : (JSON.stringify(x) >= JSON.stringify(y) ? x : y);
+    }
+  }
+  return out;
+}
+function applyDoc(doc) {
+  const m = { f: {}, l: {} }, lists = {};
+  for (const kind of ['f', 'l']) {
+    lists[kind] = Object.values(doc[kind]).filter((e) => !e.x).sort((p, q) => q.at - p.at).map((e) => e.d);
+    // Anything sync can't carry (such as a local file with no Spotify ID) simply stays on this device.
+    lists[kind].push(...listOf(kind).filter((d) => !/^[A-Za-z0-9]{1,40}$/.test(String((kind === 'f' ? d.id : d.track) || ''))));
+    for (const k of Object.keys(doc[kind])) m[kind][k] = doc[kind][k].x ? { at: doc[kind][k].at, x: 1 } : { at: doc[kind][k].at };
+  }
+  const f = JSON.stringify(lists.f), l = JSON.stringify(lists.l);
+  const changed = f !== JSON.stringify(getFavs()) || l !== JSON.stringify(getMyLines());
+  if (changed) { store.set('favs', f); store.set('mylines', l); }
+  setMeta(m);
+  if (changed) { showFav(); if (curView === 'vFav') renderFavs(); }
+}
+async function syncCall(method, code, body, create) {
+  const headers = { 'X-Lyrigo-Code': code };
+  if (body) headers['Content-Type'] = 'application/json';
+  if (create) headers.Authorization = 'Bearer ' + await accessToken();
+  const r = await fetch('/api/sync' + (create ? '?create=1' : ''), { method, headers, body, cache: 'no-store' });
+  let data = {}; try { data = await r.json(); } catch (e) {}
+  return { status: r.status, data };
+}
+function forgetSync() { clearTimeout(DEV.timer); ['synccode', 'syncmeta', 'syncgone'].forEach((k) => store.del(k)); DEV.sent = ''; DEV.last = 0; DEV.state = ''; }
+async function syncNow() {
+  const code = store.get('synccode');
+  if (!code) return;
+  if (DEV.busy) { DEV.again = true; return; }
+  DEV.busy = true;
+  try {
+    const got = await syncCall('GET', code);
+    if (store.get('synccode') !== code) return; // turned off meanwhile
+    if (got.status === 410) { forgetSync(); store.set('syncgone', '1'); return; }
+    if (got.status !== 200 && got.status !== 404) throw new Error('busy');
+    const remote = tidy(got.status === 200 ? got.data : null);
+    const merged = mergeDocs(tidy(localDoc()), remote);
+    applyDoc(merged);
+    const text = JSON.stringify(merged);
+    // The online copy can lag up to a minute behind our last upload, so don't send the same thing twice.
+    const justSent = text === DEV.sent && Date.now() - DEV.sentAt < 90000;
+    if (got.status === 404 || (text !== JSON.stringify(mergeDocs(remote, remote)) && !justSent)) {
+      const put = await syncCall('PUT', code, text, got.status === 404);
+      if (put.status === 413) { DEV.state = 'full'; return; }
+      if (put.status !== 200) throw new Error('busy');
+      DEV.sent = text; DEV.sentAt = Date.now();
+    }
+    DEV.last = Date.now(); DEV.state = 'ok';
+    prepareFavs();
+  } catch (e) { DEV.state = 'wait'; } finally {
+    DEV.busy = false; renderSync();
+    if (DEV.again) { DEV.again = false; clearTimeout(DEV.timer); DEV.timer = setTimeout(syncNow, 300); }
+  }
+}
+// Songs that arrived from another device: save their lyrics and Persian here too, a few at a time.
+let preparingFavs = false;
+async function prepareFavs() {
+  if (preparingFavs || !hasKey || store.get('prefetch') === 'off') return;
+  preparingFavs = true;
+  try {
+    for (const f of getFavs().filter((x) => !store.get('tr_' + x.id) && !store.get('nolyrics_' + x.id)).slice(0, 5)) {
+      const lines = linesOf(await getLyrics({ id: f.id, name: f.name, duration_ms: f.dur, artists: [{ name: f.first || f.artist }], album: { name: f.album } })).filter((l) => l.text);
+      if (!lines.length) continue;
+      await fetchTranslation(f.id, lines.map((l) => l.text), 'fa');
+      if (curView === 'vFav') renderFavs();
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  } catch (e) {}
+  preparingFavs = false;
+}
+function startSync() {
+  syncNow();
+  setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+  window.addEventListener('online', syncNow);
+}
+function syncText() {
+  if (!store.get('synccode')) return store.get('syncgone') ? 'Off · the online data was deleted. Your lists are still here.' : 'Same favorites and lines on your phone and PC';
+  if (DEV.state === 'full') return 'Your lists are too long to sync';
+  if (DEV.state === 'wait') return 'Waiting for internet · will try again';
+  if (!DEV.last) return 'Syncing…';
+  const min = Math.floor((Date.now() - DEV.last) / 60000);
+  return 'On · synced ' + (min < 1 ? 'just now' : min + ' min ago');
+}
+function renderSync() {
+  $('devSyncInfo').textContent = syncText();
+  $('devSyncBtn').textContent = store.get('synccode') ? 'Manage' : 'Set up';
+}
+function act(text, cls, fn) { const b = el('button', 'act' + (cls ? ' ' + cls : ''), text); b.addEventListener('click', () => fn(b)); return b; }
+function syncSheet() {
+  const c = openSheet(), code = store.get('synccode');
+  if (!code) {
+    c.append(el('div', 'title2', 'Sync your devices'), el('div', 'small', 'Create one private code here, then enter the same code once on your other device. Your lists are joined, so nothing is lost.'));
+    c.append(el('div', 'small', 'Only your favorites and saved lines go online. No name, email or Spotify account.'));
+    const err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+    c.append(act('Create a code', 'primary2', async (b) => {
+      if (DEV.busy) return;
+      DEV.busy = true; b.disabled = true; b.textContent = 'Creating…'; err.textContent = '';
+      try {
+        const fresh = newCode();
+        store.del('syncmeta');
+        const doc = tidy(localDoc()), text = JSON.stringify(mergeDocs(doc, doc));
+        const r = await syncCall('PUT', fresh, text, true);
+        if (r.status !== 200) throw new Error(r.status === 401 ? 'login' : 'busy');
+        store.set('synccode', fresh); store.del('syncgone');
+        applyDoc(mergeDocs(tidy(localDoc()), doc));
+        DEV.sent = text; DEV.sentAt = DEV.last = Date.now(); DEV.state = 'ok';
+        renderSync(); syncSheet();
+      } catch (e) { b.disabled = false; b.textContent = 'Create a code'; err.textContent = e.message === 'login' ? 'Spotify needs to be connected to create a code.' : 'That didn’t work. Check your internet and try again.'; }
+      DEV.busy = false;
+    }), act('I already have a code', '', enterCode), act('Cancel', 'cancel', closeSheet), err);
+    return;
+  }
+  c.append(el('div', 'title2', 'Your private code'), el('div', 'code', showCode(code)));
+  c.append(el('div', 'small', 'On your other device: Settings → Sync devices → I already have a code. Anyone with this code can see and change your lists, so keep it private.'));
+  c.append(act('Copy code', 'primary2', async (b) => { try { await navigator.clipboard.writeText(showCode(code)); b.textContent = 'Copied ✓'; } catch (e) { b.textContent = 'Hold the code above to copy it'; } }),
+    act('Sync now', '', async (b) => { b.textContent = 'Syncing…'; await syncNow(); b.textContent = DEV.state === 'ok' ? 'Synced ✓' : 'Couldn’t sync, try again'; }),
+    act('Turn off on this device', '', () => { forgetSync(); renderSync(); closeSheet(); }),
+    act('Delete online data', '', deleteSync), act('Close', 'cancel', closeSheet));
+}
+function enterCode() {
+  const c = openSheet();
+  c.append(el('div', 'title2', 'Enter your code'));
+  const label = el('label', 'small', 'The 16 letters and numbers from your other device'); label.htmlFor = 'codeInput';
+  const input = el('input'); input.id = 'codeInput'; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('autocapitalize', 'characters'); input.placeholder = 'XXXX-XXXX-XXXX-XXXX'; input.maxLength = 30;
+  const err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+  const go = act('Connect this device', 'primary2', async (b) => {
+    const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) { err.textContent = 'Check the code: it has 16 letters and numbers, and never uses 0, 1, O or I.'; return; }
+    if (DEV.busy) return;
+    DEV.busy = true; b.disabled = true; b.textContent = 'Connecting…'; err.textContent = '';
+    let ok = false;
+    try {
+      const got = await syncCall('GET', code);
+      if (got.status === 404) throw new Error('No list uses this code. If you just created it, wait a minute and try again.');
+      if (got.status === 410) throw new Error('This code was deleted. Create a new one.');
+      if (got.status !== 200) throw new Error('That didn’t work. Check your internet and try again.');
+      const remote = tidy(got.data);
+      store.del('syncmeta');
+      const mine = tidy(localDoc());
+      // Joining never removes anything that is on this device.
+      for (const kind of ['f', 'l']) for (const k of Object.keys(mine[kind])) if (remote[kind][k] && remote[kind][k].x) mine[kind][k].at = remote[kind][k].at + 1;
+      applyDoc(mergeDocs(mine, remote));
+      store.set('synccode', code); store.del('syncgone');
+      ok = true;
+    } catch (e) { err.textContent = /fetch|network|load/i.test(e.message) ? 'You seem to be offline. Try again when you have internet.' : e.message; b.disabled = false; b.textContent = 'Connect this device'; }
+    DEV.busy = false;
+    if (ok) { await syncNow(); renderSync(); closeSheet(); }
+  });
+  input.addEventListener('input', () => { err.textContent = ''; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
+  c.append(label, input, err, go, act('Back', 'cancel', syncSheet));
+  input.focus();
+}
+function deleteSync() {
+  const c = openSheet(), err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+  c.append(el('div', 'title2', 'Delete your online data?'), el('div', 'small', 'Sync stops on all your devices, and this code can’t be used again. The favorites and lines on each device stay there.'));
+  c.append(act('Delete online data', 'primary2', async (b) => {
+    b.disabled = true;
+    try {
+      const r = await syncCall('DELETE', store.get('synccode'));
+      if (![200, 404, 410].includes(r.status)) throw new Error();
+      forgetSync(); renderSync(); closeSheet();
+    } catch (e) { b.disabled = false; err.textContent = 'Not deleted yet. Check your internet and try again.'; }
+  }), act('Keep it', 'cancel', syncSheet), err);
+}
+$('devSyncBtn').addEventListener('click', syncSheet);
+
 async function checkKey() {
   try { hasKey = (await (await fetch('/api/status')).json()).hasKey; } catch (e) { hasKey = true; }
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 async function seek(ms) {
+  S.moves++;
   S.progress = ms; S.at = performance.now();
   S.current = -2; S.scrolledTo = -1; S.holdUntil = 0;
   if (S.offline) return;
@@ -898,13 +1247,14 @@ async function seek(ms) {
 }
 
 function frame() {
+  requestAnimationFrame(frame); // first, so one problem can never stop the clock
   if (S.shownPlay !== S.playing) {
     S.shownPlay = S.playing;
     $('playIcon').innerHTML = S.playing
       ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
       : '<path d="M7 4l13 8-13 8z"/>';
   }
-  if (S.trackId && S.loop && S.synced && S.loopIdx >= 0 && S.playing) {
+  if (S.trackId && S.loop && S.synced && S.lines[S.loopIdx] && S.playing) {
     const start = S.lines[S.loopIdx].t;
     const next = S.lines[S.loopIdx + 1];
     const end = next ? next.t : S.duration;
@@ -934,7 +1284,6 @@ function frame() {
       }
     }
   }
-  requestAnimationFrame(frame);
 }
 
 /* ---------- Welcome tour (shown once after the first login) ---------- */
@@ -980,13 +1329,41 @@ $('saveId').addEventListener('click', () => {
 });
 $('connect').addEventListener('click', login);
 
+/* ---------- Demo: the same app with invented songs and its own clock ---------- */
+function playDemo(id, positionMs) {
+  const item = DEMO_ITEMS.find((t) => t.id === id) || DEMO_ITEMS[0];
+  showView('vLyrics');
+  loadTrack(item);
+  S.progress = Math.max(0, positionMs || 0); S.at = performance.now(); S.playing = true; S.duration = item.duration_ms;
+  $('hint').textContent = defaultHint();
+}
+function demoStep(n) {
+  const at = DEMO_ITEMS.findIndex((t) => t.id === S.trackId);
+  playDemo(DEMO_ITEMS[(at + n + DEMO_ITEMS.length) % DEMO_ITEMS.length].id);
+}
+function startDemo() {
+  S.offline = true; hasKey = true;
+  for (const s of DEMO_SONGS) {
+    const d = demoData(s);
+    store.set('ly_' + s.id, JSON.stringify(d.ly)); store.set('tr_' + s.id, JSON.stringify(d.tr)); store.set('gl_' + s.id, d.gl);
+  }
+  $('devSyncBox').style.display = 'none';
+  $('accountInfo').textContent = 'Not connected: this is the demo'; $('logout').textContent = 'Leave the demo';
+  show('player');
+  playDemo(DEMO_ITEMS[0].id);
+  setInterval(() => { if (S.playing && !S.loop && position() >= S.duration) demoStep(1); }, 500);
+  frame();
+}
+
 (async function start() {
+  if (DEMO) return startDemo();
   try {
     await finishLogin();
   } catch (e) {
     $('homeNote').textContent = e.message + '. Try Connect Spotify again.';
     return showHome();
   }
+  ['ly_null', 'tr_null', 'off_null', 'gl_null'].forEach((k) => store.del(k)); // older versions mixed up songs from your own files
   if (!store.get('client_id') || !store.get('refresh')) return showHome();
   show('splash');
   const keyCheck = checkKey();
@@ -998,5 +1375,6 @@ $('connect').addEventListener('click', login);
   show('player');
   poll();
   setInterval(poll, 1000);
+  startSync();
   requestAnimationFrame(frame);
 })();

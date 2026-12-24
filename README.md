@@ -8,6 +8,10 @@
 </p>
 
 <p align="center">
+  <a href="https://lyrigo.pages.dev/?demo"><b>▶ Try the demo</b></a> with invented songs: no Spotify and no sign-in needed.
+</p>
+
+<p align="center">
   <img alt="iPhone app" src="https://img.shields.io/badge/iPhone-Home%20Screen%20app-F2B33D?style=flat-square">
   <img alt="Free" src="https://img.shields.io/badge/cost-free-101218?style=flat-square">
   <img alt="No framework" src="https://img.shields.io/badge/vanilla-HTML%20%C2%B7%20CSS%20%C2%B7%20JS-EDEDF2?style=flat-square">
@@ -48,7 +52,7 @@ Most lyrics apps only show the words. Lyrigo shows **what they mean**, line by l
 **Your music**
 - **Favorites:** save songs with ♥, then tap one to play it on Spotify; **Play all** and **Shuffle** too
 - **Up next:** your Spotify queue, with songs prepared in advance so they open instantly
-- **Offline:** songs you’ve played keep their lyrics and Persian on the phone, so they work without internet
+- **Offline:** songs you’ve played keep their lyrics and Persian on the phone, so your favorites work without internet
 
 **Look and feel**
 - **Cover glow:** the background takes a soft colour from each album cover
@@ -70,16 +74,17 @@ flowchart LR
 
 1. The app asks Spotify what’s playing about once a second and keeps its own clock in between, so lyrics move smoothly.
 2. It fetches time-stamped lyrics from LRCLIB.
-3. It sends the lines to a small server function, which translates the song once with Gemini and stores the result in a shared cache. Each song is only ever translated **once**, for everyone.
+3. It sends the lines to a small server function, which translates them with Gemini and keeps complete translations in a shared cache, so the same lyrics are normally translated only **once**. The cache name is made from the lyrics themselves, so a song can never get another text's translation.
 4. Everything is saved on the phone too, so a song you’ve heard opens instantly next time, even offline.
 
 ## 🔒 Privacy
 
-- No account, no tracking, no ads, and no database of users.
+- No Lyrigo account, no tracking and no ads.
+- Only the lyric lines are sent to the AI, not the song title, the artist or anything about you.
 - Spotify sign-in uses **PKCE**, so there’s no client secret, and your Spotify token stays on your phone.
 - The translation function only accepts requests from signed-in Spotify users, which protects the free AI quota.
 - The Gemini API key lives only in Cloudflare as an encrypted secret. **It is never in this repository or in the app.**
-- Favorites, saved lines and settings are stored only on your own device.
+- Favorites, saved lines and settings stay on your own device. If you turn on **Sync devices**, your favorites and saved lines are also kept online under a random private code, without your name, email or Spotify account, and you can delete them at any time.
 
 ## 🛠️ Built with
 
@@ -94,8 +99,10 @@ flowchart LR
 
 ```
 public/            the app (index.html, app.js, sw.js, icons)
-functions/api/     online API: lyrics, translation, cache
+functions/api/     online API: lyrics, translation, cache, device sync
+shared/            lyrics and translation code used by both versions
 server.js          the same API, for running on your own computer
+tests/             automatic tests (npm install, then npm test)
 wrangler.jsonc     Cloudflare Pages settings
 *.bat              one-click helpers for Windows
 docs/              screenshots and poster
