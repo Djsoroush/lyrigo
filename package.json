@@ -1,0 +1,11 @@
+{
+  "name": "lyrigo",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/api.test.mjs tests/app.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
