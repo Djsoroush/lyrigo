@@ -21,7 +21,8 @@ Music is one of the biggest parts of my day. In my last Spotify Wrapped I had li
 930 hours**, which put me in the **top 3% of listeners**. But many of those songs are in English and French, and I
 wanted to understand every line, not only enjoy the sound.
 
-So I joined two things I care about, **music and learning languages**, in one app that I use with my own Spotify.
+So I joined two things I care about, **music and learning languages**, in one app. I use it with my own Spotify, and I share it
+with a few friends. We love using it.
 
 ## Three things that make it different
 
@@ -112,8 +113,8 @@ clock the moment you tap a line, while Spotify catches up.
 
 ## Focused on purpose
 
-Lyrigo is a personal app that I share with a few friends, and it does one thing well: it makes songs understandable for
-Persian speakers. The [demo](https://lyrigo.pages.dev/?demo) lets everyone else try the same app with invented songs.
+Spotify lets a personal app like this one connect up to five people, so Lyrigo is made for me and a few friends. It does
+one thing well: it makes songs understandable for Persian speakers. The [demo](https://lyrigo.pages.dev/?demo) lets everyone else try the same app with invented songs.
 
 ## License
 
