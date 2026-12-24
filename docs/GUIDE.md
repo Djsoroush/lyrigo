@@ -17,7 +17,7 @@
 
 **Sharing**
 - **Image:** two card styles, 1 to 3 lines, original or original + Persian, in story size (1080 × 1920)
-- **Video:** lines on your own clip or photo (720 × 1280, without sound), with ready-made looks, colors, text sizes and the song's own timing. The clip never leaves the phone.
+- **Video:** lines on your own clip or photo (720 × 1280, without sound), with ready-made looks, colors, text sizes and the song's own timing. When it is ready, Lyrigo says at which second to start the song in Instagram. The clip never leaves the phone.
 
 **Your music**
 - **Favorites:** save songs and play them on Spotify, one by one or all together
