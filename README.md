@@ -1,138 +1,106 @@
 <p align="center">
-  <img src="docs/banner.jpg" alt="Lyrigo: Music says what words can’t" width="100%">
+  <a href="https://lyrigo.pages.dev/?demo"><img src="docs/banner.jpg" alt="Lyrigo: music says what words can’t. Synced lyrics with Persian under every line." width="100%"></a>
+</p>
+
+<h3 align="center">Turns the songs you play on Spotify into language lessons: synced lyrics, with natural Persian under every line.</h3>
+
+<p align="center">
+  <a href="https://lyrigo.pages.dev/?demo"><b>▶ Try the demo: lyrigo.pages.dev/?demo</b></a><br>
+  Invented songs, no sign-in and no Spotify needed · iPhone, Android and computer
 </p>
 
 <p align="center">
-  Synced lyrics for whatever you play on Spotify, with a natural Persian translation under every line.<br>
-  Built to learn English and French from the songs you already love, on the bus, in the metro, anywhere.
+  <a href="https://github.com/Djsoroush/lyrigo/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/Djsoroush/lyrigo/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <img alt="Installs on the Home Screen" src="https://img.shields.io/badge/installs-on%20the%20Home%20Screen-F2B33D">
+  <img alt="No framework" src="https://img.shields.io/badge/stack-HTML%20·%20CSS%20·%20JS-15171C">
 </p>
 
-<p align="center">
-  <a href="https://lyrigo.pages.dev/?demo"><b>▶ Try the demo</b></a> with invented songs: no Spotify and no sign-in needed.
-</p>
+## Why I built it
 
-<p align="center">
-  <img alt="iPhone app" src="https://img.shields.io/badge/iPhone-Home%20Screen%20app-F2B33D?style=flat-square">
-  <img alt="Free" src="https://img.shields.io/badge/cost-free-101218?style=flat-square">
-  <img alt="No framework" src="https://img.shields.io/badge/vanilla-HTML%20%C2%B7%20CSS%20%C2%B7%20JS-EDEDF2?style=flat-square">
-</p>
+I wanted to **learn English and French from the songs I already love**, on the bus, in the metro, anywhere. Most lyrics
+apps only show the words. Lyrigo shows **what they mean**, line by line, while the music plays.
 
----
+*(Soroush, your own story goes here.)*
 
-## ✨ Why Lyrigo
+## Three things that make it different
 
-Most lyrics apps only show the words. Lyrigo shows **what they mean**, line by line, in sync with the music, so every song becomes a small language lesson. Spotify keeps playing as usual; Lyrigo simply follows along.
+<img src="docs/demo.gif" alt="The lyrics follow the song, and each line fills with yellow as it is sung" width="250" align="right">
 
-## 📱 A quick look
+### 🎧 It follows your music by itself
 
-<p align="center"><img src="docs/screens.jpg" alt="Start, lyrics in sync, hold a line, share as image, My lines" width="100%"></p>
-<p align="center"><img src="docs/more.jpg" alt="Welcome tour, cover card style, favorites, settings" width="85%"></p>
+Press play on Spotify and Lyrigo finds the song, moves with it line by line, and prepares the next songs in your queue
+so they open quickly. Tap a line to hear it again, or repeat it until you know it.
 
-<sub>Screens use a made-up demo song.</sub>
+### 🧠 It helps you learn, not only read
 
-## 🎧 Features
+The Persian is translated for its meaning, not word for word. In **practice mode** the lyrics are blurred: read the
+Persian, guess the line, then tap to check. Lines you like go to **My lines**, one tap away from the moment they are sung.
 
-**Lyrics and translation**
-- Detects the song playing on Spotify automatically (no microphone)
-- Synced lyrics from [LRCLIB](https://lrclib.net), with a per-song sync adjuster (−0.5 s / +0.5 s)
-- Formal Persian translation for English and French songs, shown under each line
-- Tap any line to jump there; repeat a single line; go back 5 seconds
+### 🎬 It turns a line into a story
 
-**Learn while you listen**
-- **Hold a line** to open a small menu: save it, or share it
-- **My lines:** your saved lines, ready to review; tap one to hear that exact moment again
-- **Practice mode:** the lyrics are blurred, so you read the Persian, guess the line, then tap to reveal it
-- **Line progress fill:** the current line fills with yellow as it’s sung, karaoke style
+Share a line as an image, or put it on your own clip or photo with the **built-in video editor**. The video is made on
+the phone itself, so **your clip is never uploaded**.
 
-**Share a line**
-- Two card styles: **Cover card** and **Big quote**, switched with ‹ ›
-- **Original** or **Original + Persian**, with each translation right under its line
-- Pick **1–3 lines** next to each other; story size (1080 × 1920), ready for Instagram or WhatsApp
+<br clear="right">
 
-**Your music**
-- **Favorites:** save songs with ♥, then tap one to play it on Spotify; **Play all** and **Shuffle** too
-- **Up next:** your Spotify queue, with songs prepared in advance so they open instantly
-- **Offline:** songs you’ve played keep their lyrics and Persian on the phone, so your favorites work without internet
+## What it looks like
 
-**Look and feel**
-- **Cover glow:** the background takes a soft colour from each album cover
-- Floating menu, sliding song names, adjustable text size
-- A short **welcome tour** after the first login
-- Installs on the iPhone Home Screen like a native app
+<p align="center"><img src="docs/screens.jpg" alt="Lyrics in sync, practice mode, sharing a line as an image, and the video editor" width="100%"></p>
 
-## 🧭 How it works
+<details>
+<summary><b>See more pictures</b>: welcome tour, card style, favorites and settings</summary>
+<br>
+<p align="center"><img src="docs/more.jpg" alt="Welcome tour, cover card, favorites and settings" width="100%"></p>
+</details>
+
+<sub>Every song in these pictures is invented.</sub>
+
+**Also inside:** offline favorites, device sync with one private code, a sync adjuster for each song, a welcome tour and
+adjustable text size. [See the guide](docs/GUIDE.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
-    S[Spotify<br/>now playing] --> A[Lyrigo app]
-    L[LRCLIB<br/>synced lyrics] --> A
-    A -- lines --> F[Cloudflare<br/>Pages Function]
-    F -- cached? --> K[(KV cache)]
-    F -- new song --> G[Google Gemini<br/>Persian translation]
-    F --> A
+    S["🎵 Spotify<br/>what is playing"] --> A["📱 Lyrigo<br/>on the phone"]
+    A -- song name --> F["☁️ Small online API<br/>Cloudflare"]
+    F --> L["📖 LRCLIB<br/>timed lyrics"]
+    F -- "new lyrics only" --> G["🧠 Gemini<br/>Persian translation"]
+    F <--> K[("Shared cache")]
+    F -- "lyrics + Persian" --> A
 ```
 
-1. The app asks Spotify what’s playing about once a second and keeps its own clock in between, so lyrics move smoothly.
-2. It fetches time-stamped lyrics from LRCLIB.
-3. It sends the lines to a small server function, which translates them with Gemini and keeps complete translations in a shared cache, so the same lyrics are normally translated only **once**. The cache name is made from the lyrics themselves, so a song can never get another text's translation.
-4. Everything is saved on the phone too, so a song you’ve heard opens instantly next time, even offline.
-
-## 🔒 Privacy
-
-- No Lyrigo account, no tracking and no ads.
-- Only the lyric lines are sent to the AI, not the song title, the artist or anything about you.
-- Spotify sign-in uses **PKCE**, so there’s no client secret, and your Spotify token stays on your phone.
-- The translation function only accepts requests from signed-in Spotify users, which protects the free AI quota.
-- The Gemini API key lives only in Cloudflare as an encrypted secret. **It is never in this repository or in the app.**
-- Favorites, saved lines and settings stay on your own device. If you turn on **Sync devices**, your favorites and saved lines are also kept online under a random private code, without your name, email or Spotify account, and you can delete them at any time.
-
-## 🛠️ Built with
-
-| Part | Tech |
+| Choice | Why |
 |---|---|
-| App | Plain HTML, CSS and JavaScript (`public/`), installable web app (PWA) with a service worker |
-| Online API | Cloudflare Pages Functions (`functions/api/`) + Cloudflare KV cache |
-| Local version | `server.js` (Node.js, no dependencies) |
-| Lyrics | [LRCLIB](https://lrclib.net) |
-| Translation | Google Gemini API (free tier), with automatic fallback between models |
-| Music | Spotify Web API |
+| **A saved translation is named after the lyrics themselves** | A song can never get another text’s translation, and the same lyrics are translated only once. |
+| **Every translation is checked for missing lines** | The AI is asked again for lines it skipped, and only complete results are shared. |
+| **Its own clock between Spotify’s answers** | Lyrigo asks Spotify about once a second, and the lines still move smoothly. |
+| **Only the lyrics go to the AI** | No song title, no artist and nothing about the listener. |
+| **Several AI models in a row** | When one is busy or out of free quota, the next one answers. |
+| **24 automatic tests** | GitHub runs them on every change, with pretend Spotify and AI services. |
 
-```
-public/            the app (index.html, app.js, sw.js, icons)
-functions/api/     online API: lyrics, translation, cache, device sync
-shared/            lyrics and translation code used by both versions
-server.js          the same API, for running on your own computer
-tests/             automatic tests (npm install, then npm test)
-wrangler.jsonc     Cloudflare Pages settings
-*.bat              one-click helpers for Windows
-docs/              screenshots and poster
-```
+**Private by design:** Spotify sign-in uses PKCE, so there is no secret in the app. Favorites and saved lines stay on the
+phone unless you turn on device sync, which stores them under a random code without a name, email or Spotify account.
 
-## 🚀 Run your own copy
+**Built with:** HTML, CSS, JavaScript, Spotify Web API, LRCLIB, Google Gemini, Cloudflare Pages and KV, Service Worker,
+Playwright and GitHub Actions.
 
-You need free accounts at **Spotify for Developers**, **Google AI Studio** and **Cloudflare**, plus [Node.js](https://nodejs.org).
+## My part
 
-1. **Spotify:** create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Add these Redirect URIs: `http://127.0.0.1:5173/callback` and `https://<your-site>.pages.dev/callback`. Put your Client ID in `DEFAULT_CLIENT_ID` at the top of `public/app.js`.
-2. **Gemini:** create an API key in [Google AI Studio](https://aistudio.google.com) and save it in a file named `.gemini-key` in the project folder. This file is ignored by Git.
-3. **Try it locally:** double-click `Start Lyrigo.bat`. It opens at http://127.0.0.1:5173.
-4. **Put it online:** run `1 - Connect Cloudflare.bat` once, then `2 - Put Lyrigo online.bat` whenever you want to publish.
-5. **On iPhone:** open your site in Safari → Share → **Add to Home Screen**.
+*(Soroush, your answers go here: what you decided, tested and changed.)*
 
-> **Good to know**
-> - Spotify apps in Development Mode work for the owner plus up to 5 users you add in the dashboard (User Management).
-> - Playback control (play, pause, skip, playing favourites) needs **Spotify Premium**. Lyrics and translation work for everyone.
-> - Some songs aren’t in LRCLIB yet, or only have lyrics without timing.
+## What I learned
 
-## 🖼️ Share it
+*(Soroush, your answer goes here.)*
 
-A story-size poster is in [`docs/poster.jpg`](docs/poster.jpg).
+## Focused on purpose
 
-## 🙏 Credits
+Lyrigo is a personal app that I share with a few friends, and it does one thing well: it makes songs understandable for
+Persian speakers. The [demo](https://lyrigo.pages.dev/?demo) lets everyone else try the same app with invented songs.
 
-- Lyrics: [LRCLIB](https://lrclib.net), a free community lyrics library
-- Translation: Google Gemini
-- Tagline inspired by Victor Hugo: *“Music expresses that which cannot be said and on which it is impossible to be silent.”*
+## License
 
----
+[MIT](LICENSE) for the code. The fonts, Inter and Vazirmatn, [keep their own licenses](docs/licenses). Lyrics come from
+[LRCLIB](https://lrclib.net) and belong to their owners. The tagline is inspired by Victor Hugo.
 
 <p align="center"><sub>Fait avec ❤️ à Montréal</sub></p>
