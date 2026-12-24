@@ -89,7 +89,7 @@ flowchart LR
 | **Its own clock between Spotify’s answers** | Lyrigo asks Spotify about once a second, and the lines still move smoothly. |
 | **Only the lyrics go to the AI** | No song title, no artist and nothing about the listener. |
 | **Several AI models in a row** | When one is busy or out of free quota, the next one answers. |
-| **24 automatic tests** | GitHub runs them on every change, with pretend Spotify and AI services. |
+| **27 automatic tests** | GitHub runs them on every change, with pretend Spotify and AI services. |
 
 **Private by design:** Spotify sign-in uses PKCE, so there is no secret in the app. Favorites and saved lines stay on the
 phone unless you turn on device sync, which stores them under a random code without a name, email or Spotify account.
