@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const lrc = (n, word = 'line') => Array.from({ length: n }, (_, i) => `[00:${String(i * 2).padStart(2, '0')}.00]${word} ${i}`).join('\n');
 const song = (id, name, extra) => ({ id, name, type: 'track', duration_ms: 60000, artists: [{ name: 'Demo' }], album: { name: 'A', images: [] }, ...extra });
 const fa = (lines) => ({ json: { lines: lines.map((_, i) => ({ i, fa: 'ف ' + i })) } });
@@ -119,7 +119,7 @@ test('old songs make room for a new favorite', async (t) => {
 });
 test('the demo works without Spotify and leaves real data alone', async (t) => {
   const s = await openApp(t, { fresh: true, url: 'https://app.test/?demo' });
-  await s.see('title', 'Nuit Étoilée'); await s.see('lyrics', 'ستارگان با من سخن می‌گویند');
+  await s.page.click('#tourSkip'); await s.see('title', 'Nuit Étoilée'); await s.see('lyrics', 'ستارگان با من سخن می‌گویند');
   await s.page.click('#favBtn'); await s.see('hint', 'Saved to Favorites');
   await s.page.click('#nextBtn'); await s.see('title', 'Last Train Light');
   await s.page.click('.tab[data-view=vFav]'); await s.page.click('#favList .item'); await s.see('title', 'Nuit Étoilée');
@@ -128,5 +128,28 @@ test('the demo works without Spotify and leaves real data alone', async (t) => {
 });
 test('the first screen offers the demo', async (t) => {
   const s = await openApp(t, { fresh: true });
-  await s.page.click('text=Try the demo'); await s.see('title', 'Nuit Étoilée');
+  await s.page.click('text=Try the demo'); await s.page.click('#tourSkip'); await s.see('title', 'Nuit Étoilée');
+});
+test('the demo tour is short, shows the video feature and appears once', async (t) => {
+  const s = await openApp(t, { fresh: true, url: 'https://app.test/?demo' });
+  assert.equal(await s.page.locator('#tourDots i').count(), 4);
+  assert.match(await s.text('#tour .slide.on'), /invented songs/); assert.doesNotMatch(await s.text('#tour .slide.on'), /Open Spotify/);
+  await s.page.click('#tourNext'); await s.page.click('#tourNext'); assert.match(await s.text('#tour .slide.on'), /Turn lines into a video/);
+  await s.page.click('#tourNext'); await s.page.click('#tourGo'); await s.see('title', 'Nuit Étoilée');
+  await s.page.reload(); await s.page.waitForSelector('#player.on');
+});
+test('the demo opens the video editor with 3 lines and a sample picture', async (t) => {
+  const s = await openApp(t, { fresh: true, url: 'https://app.test/?demo' });
+  await s.page.click('#tourSkip'); await s.page.click('#demoMake'); await s.page.click('text=Video, in time');
+  await s.page.waitForFunction(() => { const x = LyrigoClip.state(); return x && x.text && x.b - x.a === 2; });
+  await s.page.getByText('Sample picture').waitFor(); assert.equal(await s.page.locator('#lcHost .page').isVisible(), false);
+  await s.page.click('#lcHost [aria-label=Close]'); await s.page.waitForFunction(() => S.playing);
+  await s.page.click('#demoMake'); await s.page.click('text=Photo card'); await s.page.waitForSelector('.share-img[src^=blob]');
+  assert.deepEqual(s.outside, []); assert.deepEqual(s.errors, []);
+});
+test('the real app keeps its own tour and has no demo button', async (t) => {
+  const s = await openApp(t); await s.see('lyrics', 'line 0');
+  assert.equal(await s.page.locator('#demoMake').isVisible(), false);
+  await s.page.evaluate(() => { runTour(); });
+  assert.equal(await s.page.locator('#tourDots i').count(), 4); assert.match(await s.text('#tour .slide.on'), /Open Spotify/);
 });
