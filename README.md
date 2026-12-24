@@ -17,29 +17,39 @@
 
 ## Why I built it
 
-I wanted to **learn English and French from the songs I already love**, on the bus, in the metro, anywhere. Most lyrics
-apps only show the words. Lyrigo shows **what they mean**, line by line, while the music plays.
+Music is one of the biggest parts of my day. In my last Spotify Wrapped I had listened for **55,915 minutes, more than
+930 hours**, which put me in the **top 3% of listeners**. But many of those songs are in English and French, and I
+wanted to understand every line, not only enjoy the sound.
 
-*(Soroush, your own story goes here.)*
+So I joined two things I care about, **music and learning languages**, in one app that I use with my own Spotify.
 
 ## Three things that make it different
 
+### 🎬 It turns a lyric into a video, in time with the song
+
+Choose one to three lines, add your own photo or clip, and Lyrigo makes a story-size video where **each line appears at
+the moment it is sung**.
+
+<p align="center"><img src="docs/video.jpg" alt="Choose the lines, match them to the song, and get a video with the exact second to start the song" width="100%"></p>
+
+- **It knows the right second.** The timing comes from the song itself, and when the video is ready Lyrigo tells you
+  where to start the song in Instagram, so the words follow the singing.
+- **It is yours to design.** Ready-made looks, colors, text sizes and positions, with the original, the Persian or both.
+- **It is private.** The video is made on the phone, so your photo or clip is never uploaded.
+
 <img src="docs/demo.gif" alt="The lyrics follow the song, and each line fills with yellow as it is sung" width="250" align="right">
 
-### 🎧 It follows your music by itself
+### 🎧 Music, lyrics and meaning move together
 
-Press play on Spotify and Lyrigo finds the song, moves with it line by line, and prepares the next songs in your queue
-so they open quickly. Tap a line to hear it again, or repeat it until you know it.
+Press play on Spotify and Lyrigo finds the song by itself. The lyrics follow the singing, with a Persian translation
+under every line that gives the **meaning**, not word for word.
+
+Tap a favorite song, or one saved line, and Spotify plays it from that exact moment.
 
 ### 🧠 It helps you learn, not only read
 
-The Persian is translated for its meaning, not word for word. In **practice mode** the lyrics are blurred: read the
-Persian, guess the line, then tap to check. Lines you like go to **My lines**, one tap away from the moment they are sung.
-
-### 🎬 It turns a line into a story
-
-Share a line as an image, or put it on your own clip or photo with the **built-in video editor**. The video is made on
-the phone itself, so **your clip is never uploaded**.
+In **practice mode** the lyrics are blurred: read the Persian, guess the line, then tap to check. You can repeat one
+line until you know it, and keep the best ones in **My lines**.
 
 <br clear="right">
 
@@ -55,7 +65,7 @@ the phone itself, so **your clip is never uploaded**.
 
 <sub>Every song in these pictures is invented.</sub>
 
-**Also inside:** offline favorites, device sync with one private code, a sync adjuster for each song, a welcome tour and
+**Also inside:** sharing lines as an image, offline favorites, device sync with one private code, a sync adjuster for each song, a welcome tour and
 adjustable text size. [See the guide](docs/GUIDE.md).
 
 ## How it works
@@ -74,6 +84,7 @@ flowchart LR
 |---|---|
 | **A saved translation is named after the lyrics themselves** | A song can never get another text’s translation, and the same lyrics are translated only once. |
 | **Every translation is checked for missing lines** | The AI is asked again for lines it skipped, and only complete results are shared. |
+| **The next songs are prepared in advance** | Lyrics and Persian are ready before the song starts, and a song you have heard opens from the phone. |
 | **Its own clock between Spotify’s answers** | Lyrigo asks Spotify about once a second, and the lines still move smoothly. |
 | **Only the lyrics go to the AI** | No song title, no artist and nothing about the listener. |
 | **Several AI models in a row** | When one is busy or out of free quota, the next one answers. |
@@ -87,11 +98,17 @@ Playwright and GitHub Actions.
 
 ## My part
 
-*(Soroush, your answers go here: what you decided, tested and changed.)*
+I decided what Lyrigo should do and set the standard for it: exact sync, a good translation and no waiting. I tested it
+on my own iPhone with my own Spotify and music, and the video editor had its own test page on the phone before it
+joined the app.
 
 ## What I learned
 
-*(Soroush, your answer goes here.)*
+**An app about music has to feel as fast as music.** The hardest part was speed: finding the song, its lyrics and the
+translation, and making Spotify jump to a favorite song or one exact line, without making the listener wait.
+
+That goal shaped the design. Lyrigo prepares the next songs early, keeps finished ones on the phone, and moves its own
+clock the moment you tap a line, while Spotify catches up.
 
 ## Focused on purpose
 
