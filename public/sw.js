@@ -1,7 +1,8 @@
 // Lyrigo service worker: keeps the app itself available offline.
 // Lyrics and translations are saved separately on the phone by app.js.
-const CACHE = 'lyrigo-shell-v17';
-const SHELL = ['/', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-180.png', '/icons/mark.svg'];
+const CACHE = 'lyrigo-shell-v25';
+const SHELL = ['/', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-180.png', '/icons/mark.svg', '/clip.js',
+  '/fonts/vazirmatn.woff2', '/fonts/inter-latin-500.woff2', '/fonts/inter-latin-700.woff2', '/fonts/inter-latin-ext-500.woff2', '/fonts/inter-latin-ext-700.woff2'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

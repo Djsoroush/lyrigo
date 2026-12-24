@@ -18,6 +18,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json'
 };
 const UA = { 'User-Agent': 'Lyrigo/0.2 (personal learning project)' };
@@ -154,6 +155,25 @@ async function translate(body) {
   return result;
 }
 
+/* ---------- Device sync (local copy, in the cache folder) ---------- */
+async function syncApi(req, res) {
+  const code = String(req.headers['x-lyrigo-code'] || '');
+  if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) return sendJson(res, 400, { error: 'BAD_CODE' });
+  const dir = path.join(CACHE, 'sync');
+  fs.mkdirSync(dir, { recursive: true });
+  const base = path.join(dir, require('crypto').createHash('sha256').update('lyrigo-sync:' + code).digest('hex'));
+  const file = base + '.json', gone = base + '.gone';
+  if (fs.existsSync(gone)) return sendJson(res, 410, { error: 'DELETED' });
+  if (req.method === 'GET') return fs.existsSync(file) ? sendJson(res, 200, JSON.parse(fs.readFileSync(file, 'utf8'))) : sendJson(res, 404, { error: 'NOT_FOUND' });
+  if (req.method === 'DELETE') { fs.writeFileSync(gone, ''); fs.rmSync(file, { force: true }); return sendJson(res, 200, { ok: true }); }
+  if (req.method !== 'PUT') return sendJson(res, 405, { error: 'Not allowed' });
+  const doc = await readBody(req);
+  if (!doc.f || !doc.l) return sendJson(res, 400, { error: 'BAD_DATA' });
+  if (!req.url.includes('create=1') && !fs.existsSync(file)) return sendJson(res, 404, { error: 'NOT_FOUND' });
+  fs.writeFileSync(file, JSON.stringify({ v: 1, f: doc.f, l: doc.l }), 'utf8');
+  return sendJson(res, 200, { ok: true });
+}
+
 /* ---------- Server ---------- */
 http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
@@ -165,6 +185,9 @@ http.createServer(async (req, res) => {
     } catch (e) {
       return sendJson(res, 502, { error: 'Lyrics service unreachable' });
     }
+  }
+  if (url.pathname === '/api/sync') {
+    try { return await syncApi(req, res); } catch (e) { return sendJson(res, 502, { error: 'Sync is busy' }); }
   }
   if (url.pathname === '/api/status') {
     return sendJson(res, 200, { hasKey: !!geminiKey() });

@@ -374,7 +374,7 @@ async function renderNext() {
 
 /* Favorites */
 function getFavs() { try { return JSON.parse(store.get('favs') || '[]'); } catch (e) { return []; } }
-function saveFavs(f) { store.set('favs', JSON.stringify(f)); }
+function saveFavs(f) { const old = getFavs(); store.set('favs', JSON.stringify(f)); noteChange('f', old, f); }
 function isFav(id) { return getFavs().some((f) => f.id === id); }
 function showFav() {
   const on = !!(S.item && isFav(S.item.id));
@@ -509,10 +509,11 @@ function lineData(i) {
   return { track: S.item.id, t: S.synced ? l.t : null, en: clean(l.text), fa: clean((l.tr && l.tr.fa) || ''), name: S.item.name, artist: S.item.artist, img: S.item.img, dur: S.item.dur, album: S.item.album, first: S.item.first };
 }
 function getMyLines() { try { return JSON.parse(store.get('mylines') || '[]'); } catch (e) { return []; } }
-function saveMyLines(a) { store.set('mylines', JSON.stringify(a)); }
+function saveMyLines(a) { const old = getMyLines(); store.set('mylines', JSON.stringify(a)); noteChange('l', old, a); }
 const ICON_STAR = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg>';
 const ICON_STAR_ON = ICON_STAR.replace('fill="none"', 'fill="currentColor"');
 const ICON_SHARE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+const ICON_VIDEO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 11l6-3.5v9L15 13"/></svg>';
 function isSaved(d) { return getMyLines().some((x) => x.track === d.track && clean(x.en) === d.en); }
 function lineMenu(i) {
   if (!S.item) return;
@@ -529,7 +530,9 @@ function lineMenu(i) {
   });
   const share = el('button'); share.innerHTML = '<span>Share as image</span>' + ICON_SHARE;
   share.addEventListener('click', () => { closeCtx(); shareLine(d); });
-  menu.append(save, share);
+  const video = el('button'); video.innerHTML = '<span>Make a video</span>' + ICON_VIDEO;
+  video.addEventListener('click', () => { closeCtx(); shareVideo(d); });
+  menu.append(save, share, video);
   ov.append(card, menu); ov.classList.add('on');
   // Put the card where the line is, and the menu under it (or above, near the bottom of the screen)
   const r = line.el.getBoundingClientRect(), ch = card.offsetHeight, mh = menu.offsetHeight, H = window.innerHeight;
@@ -581,6 +584,25 @@ function songLines(track) {
     ((tr && tr.lines) || []).forEach((r) => { fa[r.i] = r.fa; });
     return lines.map((l, k) => ({ en: clean(l.text), fa: clean(fa[k] || '') })).filter((x) => x.en);
   } catch (e) { return []; }
+}
+// The same lines with their times, for the video editor.
+function videoLines(track, dur) {
+  try {
+    const all = linesOf(JSON.parse(store.get('ly_' + track) || 'null')), tr = JSON.parse(store.get('tr_' + track) || 'null'), fa = {};
+    ((tr && tr.lines) || []).forEach((r) => { fa[r.i] = r.fa; });
+    let k = -1;
+    return all.map((l, i) => {
+      if (!l.text) return null;
+      k++; const next = all[i + 1];
+      return { en: clean(l.text), fa: clean(fa[k] || ''), t: l.t, end: l.t == null ? null : next ? next.t : dur || null };
+    }).filter((x) => x && x.en);
+  } catch (e) { return []; }
+}
+function shareVideo(d, index) {
+  const list = videoLines(d.track, d.dur), en = clean(d.en);
+  let at = index != null && list[index] && list[index].en === en ? index : list.findIndex((x) => x.en === en && x.t === d.t); if (at < 0) at = list.findIndex((x) => x.en === en);
+  if (at < 0) { list.unshift({ en, fa: clean(d.fa || ''), t: null, end: null }); at = 0; }
+  LyrigoClip.open({ lines: list, at, title: d.name, artist: d.artist, offset: Number(store.get('off_' + d.track) || 0) });
 }
 const SHARE = {};
 async function makeShareImage(o) {
@@ -681,7 +703,9 @@ function drawShareSheet() {
   chips.append(cOrig, cFa, cLines);
   const go = el('button', 'act primary2', 'Share');
   const no = el('button', 'act cancel', 'Close');
-  c.append(stage, dots, chips, go, no);
+  const vid = el('button', 'act', 'Make a video instead'); vid.style.justifyContent = 'center';
+  vid.addEventListener('click', () => { const l = SHARE.list[SHARE.a], i = SHARE.a; closeSheet(); shareVideo(Object.assign({}, SHARE.d, { en: l.en, fa: l.fa }), i); });
+  c.append(stage, dots, chips, go, vid, no);
   const setDesign = (v) => { SHARE.design = (v + 2) % 2; refresh(); };
   prev.addEventListener('click', () => setDesign(SHARE.design - 1));
   next.addEventListener('click', () => setDesign(SHARE.design + 1));
@@ -847,6 +871,7 @@ function renderSettings() {
   markSeg('segFill', fillOn ? 'on' : 'off');
   markSeg('segPractice', store.get('practice') === 'on' ? 'on' : 'off');
   $('syncInfo').textContent = S.offset ? 'Shifted ' + (S.offset > 0 ? '+' : '') + (S.offset / 1000).toFixed(1) + ' s' : 'No adjustment';
+  renderSync();
   const n = savedCount();
   $('storeInfo').textContent = n + (n === 1 ? ' song' : ' songs') + ' with Persian saved · favorites and saved lines are always kept';
 }
@@ -880,6 +905,237 @@ function applyModes() {
 document.querySelectorAll('#segFill button').forEach((b) => b.addEventListener('click', () => { store.set('fill', b.dataset.v); applyModes(); renderSettings(); }));
 document.querySelectorAll('#segPractice button').forEach((b) => b.addEventListener('click', () => { store.set('practice', b.dataset.v); S.lines.forEach((l) => l.el && l.el.classList.remove('shown')); applyModes(); renderSettings(); }));
 applyModes();
+
+/* ---------- Device sync: favorites and My lines, matched through one private code ----------
+   Every song or line carries the time of its last change; the newest change wins on every device.
+   synccode = the code · syncmeta = { f: { id: {at, x?} }, l: { key: {at, x?} } } (x = removed) */
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const DEV = { busy: false, again: false, timer: null, state: '', last: 0, sent: '', sentAt: 0 };
+const lineKey = (d) => d.track + '|' + clean(d.en);
+const keyOf = (kind, d) => (kind === 'f' ? d.id : lineKey(d));
+const listOf = (kind) => (kind === 'f' ? getFavs() : getMyLines());
+function getMeta() { try { const m = JSON.parse(store.get('syncmeta')); if (m && m.f && m.l) return m; } catch (e) {} return { f: {}, l: {} }; }
+function setMeta(m) { store.set('syncmeta', JSON.stringify(m)); }
+function newCode() { return Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => CODE_CHARS[x % 32]).join(''); }
+function showCode(c) { return c.replace(/(.{4})(?=.)/g, '$1-'); }
+
+// Called on every save: remembers when each song or line was added or removed.
+function noteChange(kind, before, after) {
+  if (!store.get('synccode')) return;
+  const m = getMeta(), was = new Set(before.map((d) => keyOf(kind, d))), is = new Set(after.map((d) => keyOf(kind, d)));
+  const stamp = (k, gone) => { const at = Math.max(Date.now(), ((m[kind][k] || {}).at || 0) + 1); m[kind][k] = gone ? { at, x: 1 } : { at }; };
+  is.forEach((k) => { if (!was.has(k)) stamp(k, false); });
+  was.forEach((k) => { if (!is.has(k)) stamp(k, true); });
+  setMeta(m);
+  clearTimeout(DEV.timer); DEV.timer = setTimeout(syncNow, 1200);
+}
+function localDoc() {
+  const m = getMeta(), doc = { v: 1, f: {}, l: {} };
+  for (const kind of ['f', 'l']) {
+    const list = listOf(kind);
+    for (const k of Object.keys(m[kind])) if (m[kind][k].x) doc[kind][k] = { at: m[kind][k].at, x: 1 };
+    // Songs saved before sync existed have no time yet: keep their order, older than any new change.
+    list.forEach((d, i) => { const k = keyOf(kind, d), e = m[kind][k]; doc[kind][k] = { at: e && !e.x ? e.at : e ? e.at + 1 : list.length - i, d }; });
+  }
+  return doc;
+}
+// Never trust what arrives: fixed fields, limited sizes, and covers only from Spotify.
+function tidy(raw) {
+  const out = { v: 1, f: {}, l: {} }, limit = Date.now() + 864e5, str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  for (const kind of ['f', 'l']) {
+    for (const e of Object.entries((raw && raw[kind]) || {}).slice(0, 5000)) {
+      const k = e[0], v = e[1];
+      if (!v || !Number.isFinite(v.at) || v.at > limit || k === '__proto__') continue;
+      if (v.x) { if (Date.now() - v.at < 180 * 864e5) out[kind][k] = { at: v.at, x: 1 }; continue; }
+      const d = v.d || {}, id = str(kind === 'f' ? d.id : d.track, 40);
+      if (!/^[A-Za-z0-9]+$/.test(id)) continue;
+      const img = /^https:\/\/[a-z0-9.-]+\.(scdn\.co|spotifycdn\.com)\//.test(d.img || '') ? str(d.img, 300) : '';
+      const song = { name: str(d.name, 300), artist: str(d.artist, 300), img, dur: num(d.dur), album: str(d.album, 300), first: str(d.first, 300) };
+      const item = kind === 'f' ? Object.assign({ id }, song)
+        : Object.assign({ track: id, t: d.t == null ? null : num(d.t), en: str(d.en, 600), fa: str(d.fa, 600) }, song, { at: num(d.at) });
+      out[kind][keyOf(kind, item)] = { at: v.at, d: item };
+    }
+  }
+  return out;
+}
+function mergeDocs(a, b) {
+  const out = { v: 1, f: {}, l: {} };
+  for (const kind of ['f', 'l']) {
+    for (const k of [...new Set([...Object.keys(a[kind]), ...Object.keys(b[kind])])].sort()) {
+      const x = a[kind][k], y = b[kind][k];
+      if (!x || !y) out[kind][k] = x || y;
+      else if (x.at !== y.at) out[kind][k] = x.at > y.at ? x : y;
+      else out[kind][k] = x.x ? x : y.x ? y : (JSON.stringify(x) >= JSON.stringify(y) ? x : y);
+    }
+  }
+  return out;
+}
+function applyDoc(doc) {
+  const m = { f: {}, l: {} }, lists = {};
+  for (const kind of ['f', 'l']) {
+    lists[kind] = Object.values(doc[kind]).filter((e) => !e.x).sort((p, q) => q.at - p.at).map((e) => e.d);
+    // Anything sync can't carry (such as a local file with no Spotify ID) simply stays on this device.
+    lists[kind].push(...listOf(kind).filter((d) => !/^[A-Za-z0-9]{1,40}$/.test(String((kind === 'f' ? d.id : d.track) || ''))));
+    for (const k of Object.keys(doc[kind])) m[kind][k] = doc[kind][k].x ? { at: doc[kind][k].at, x: 1 } : { at: doc[kind][k].at };
+  }
+  const f = JSON.stringify(lists.f), l = JSON.stringify(lists.l);
+  const changed = f !== JSON.stringify(getFavs()) || l !== JSON.stringify(getMyLines());
+  if (changed) { store.set('favs', f); store.set('mylines', l); }
+  setMeta(m);
+  if (changed) { showFav(); if (curView === 'vFav') renderFavs(); }
+}
+async function syncCall(method, code, body, create) {
+  const headers = { 'X-Lyrigo-Code': code };
+  if (body) headers['Content-Type'] = 'application/json';
+  if (create) headers.Authorization = 'Bearer ' + await accessToken();
+  const r = await fetch('/api/sync' + (create ? '?create=1' : ''), { method, headers, body, cache: 'no-store' });
+  let data = {}; try { data = await r.json(); } catch (e) {}
+  return { status: r.status, data };
+}
+function forgetSync() { clearTimeout(DEV.timer); ['synccode', 'syncmeta', 'syncgone'].forEach((k) => store.del(k)); DEV.sent = ''; DEV.last = 0; DEV.state = ''; }
+async function syncNow() {
+  const code = store.get('synccode');
+  if (!code) return;
+  if (DEV.busy) { DEV.again = true; return; }
+  DEV.busy = true;
+  try {
+    const got = await syncCall('GET', code);
+    if (store.get('synccode') !== code) return; // turned off meanwhile
+    if (got.status === 410) { forgetSync(); store.set('syncgone', '1'); return; }
+    if (got.status !== 200 && got.status !== 404) throw new Error('busy');
+    const remote = tidy(got.status === 200 ? got.data : null);
+    const merged = mergeDocs(tidy(localDoc()), remote);
+    applyDoc(merged);
+    const text = JSON.stringify(merged);
+    // The online copy can lag up to a minute behind our last upload, so don't send the same thing twice.
+    const justSent = text === DEV.sent && Date.now() - DEV.sentAt < 90000;
+    if (got.status === 404 || (text !== JSON.stringify(mergeDocs(remote, remote)) && !justSent)) {
+      const put = await syncCall('PUT', code, text, got.status === 404);
+      if (put.status === 413) { DEV.state = 'full'; return; }
+      if (put.status !== 200) throw new Error('busy');
+      DEV.sent = text; DEV.sentAt = Date.now();
+    }
+    DEV.last = Date.now(); DEV.state = 'ok';
+    prepareFavs();
+  } catch (e) { DEV.state = 'wait'; } finally {
+    DEV.busy = false; renderSync();
+    if (DEV.again) { DEV.again = false; clearTimeout(DEV.timer); DEV.timer = setTimeout(syncNow, 300); }
+  }
+}
+// Songs that arrived from another device: save their lyrics and Persian here too, a few at a time.
+let preparingFavs = false;
+async function prepareFavs() {
+  if (preparingFavs || !hasKey || store.get('prefetch') === 'off') return;
+  preparingFavs = true;
+  try {
+    for (const f of getFavs().filter((x) => !store.get('tr_' + x.id) && !store.get('nolyrics_' + x.id)).slice(0, 5)) {
+      const lines = linesOf(await getLyrics({ id: f.id, name: f.name, duration_ms: f.dur, artists: [{ name: f.first || f.artist }], album: { name: f.album } })).filter((l) => l.text);
+      if (!lines.length) continue;
+      await fetchTranslation(f.id, f.name, f.artist, lines.map((l) => l.text), 'fa');
+      if (curView === 'vFav') renderFavs();
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  } catch (e) {}
+  preparingFavs = false;
+}
+function startSync() {
+  syncNow();
+  setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+  window.addEventListener('online', syncNow);
+}
+function syncText() {
+  if (!store.get('synccode')) return store.get('syncgone') ? 'Off · the online data was deleted. Your lists are still here.' : 'Same favorites and lines on your phone and PC';
+  if (DEV.state === 'full') return 'Your lists are too long to sync';
+  if (DEV.state === 'wait') return 'Waiting for internet · will try again';
+  if (!DEV.last) return 'Syncing…';
+  const min = Math.floor((Date.now() - DEV.last) / 60000);
+  return 'On · synced ' + (min < 1 ? 'just now' : min + ' min ago');
+}
+function renderSync() {
+  $('devSyncInfo').textContent = syncText();
+  $('devSyncBtn').textContent = store.get('synccode') ? 'Manage' : 'Set up';
+}
+function act(text, cls, fn) { const b = el('button', 'act' + (cls ? ' ' + cls : ''), text); b.addEventListener('click', () => fn(b)); return b; }
+function syncSheet() {
+  const c = openSheet(), code = store.get('synccode');
+  if (!code) {
+    c.append(el('div', 'title2', 'Sync your devices'), el('div', 'small', 'Create one private code here, then enter the same code once on your other device. Your lists are joined, so nothing is lost.'));
+    c.append(el('div', 'small', 'Only your favorites and saved lines go online. No name, email or Spotify account.'));
+    const err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+    c.append(act('Create a code', 'primary2', async (b) => {
+      if (DEV.busy) return;
+      DEV.busy = true; b.disabled = true; b.textContent = 'Creating…'; err.textContent = '';
+      try {
+        const fresh = newCode();
+        store.del('syncmeta');
+        const doc = tidy(localDoc()), text = JSON.stringify(mergeDocs(doc, doc));
+        const r = await syncCall('PUT', fresh, text, true);
+        if (r.status !== 200) throw new Error(r.status === 401 ? 'login' : 'busy');
+        store.set('synccode', fresh); store.del('syncgone');
+        applyDoc(mergeDocs(tidy(localDoc()), doc));
+        DEV.sent = text; DEV.sentAt = DEV.last = Date.now(); DEV.state = 'ok';
+        renderSync(); syncSheet();
+      } catch (e) { b.disabled = false; b.textContent = 'Create a code'; err.textContent = e.message === 'login' ? 'Spotify needs to be connected to create a code.' : 'That didn’t work. Check your internet and try again.'; }
+      DEV.busy = false;
+    }), act('I already have a code', '', enterCode), act('Cancel', 'cancel', closeSheet), err);
+    return;
+  }
+  c.append(el('div', 'title2', 'Your private code'), el('div', 'code', showCode(code)));
+  c.append(el('div', 'small', 'On your other device: Settings → Sync devices → I already have a code. Anyone with this code can see and change your lists, so keep it private.'));
+  c.append(act('Copy code', 'primary2', async (b) => { try { await navigator.clipboard.writeText(showCode(code)); b.textContent = 'Copied ✓'; } catch (e) { b.textContent = 'Hold the code above to copy it'; } }),
+    act('Sync now', '', async (b) => { b.textContent = 'Syncing…'; await syncNow(); b.textContent = DEV.state === 'ok' ? 'Synced ✓' : 'Couldn’t sync, try again'; }),
+    act('Turn off on this device', '', () => { forgetSync(); renderSync(); closeSheet(); }),
+    act('Delete online data', '', deleteSync), act('Close', 'cancel', closeSheet));
+}
+function enterCode() {
+  const c = openSheet();
+  c.append(el('div', 'title2', 'Enter your code'));
+  const label = el('label', 'small', 'The 16 letters and numbers from your other device'); label.htmlFor = 'codeInput';
+  const input = el('input'); input.id = 'codeInput'; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('autocapitalize', 'characters'); input.placeholder = 'XXXX-XXXX-XXXX-XXXX'; input.maxLength = 30;
+  const err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+  const go = act('Connect this device', 'primary2', async (b) => {
+    const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-HJ-NP-Z2-9]{16}$/.test(code)) { err.textContent = 'Check the code: it has 16 letters and numbers, and never uses 0, 1, O or I.'; return; }
+    if (DEV.busy) return;
+    DEV.busy = true; b.disabled = true; b.textContent = 'Connecting…'; err.textContent = '';
+    let ok = false;
+    try {
+      const got = await syncCall('GET', code);
+      if (got.status === 404) throw new Error('No list uses this code. If you just created it, wait a minute and try again.');
+      if (got.status === 410) throw new Error('This code was deleted. Create a new one.');
+      if (got.status !== 200) throw new Error('That didn’t work. Check your internet and try again.');
+      const remote = tidy(got.data);
+      store.del('syncmeta');
+      const mine = tidy(localDoc());
+      // Joining never removes anything that is on this device.
+      for (const kind of ['f', 'l']) for (const k of Object.keys(mine[kind])) if (remote[kind][k] && remote[kind][k].x) mine[kind][k].at = remote[kind][k].at + 1;
+      applyDoc(mergeDocs(mine, remote));
+      store.set('synccode', code); store.del('syncgone');
+      ok = true;
+    } catch (e) { err.textContent = /fetch|network|load/i.test(e.message) ? 'You seem to be offline. Try again when you have internet.' : e.message; b.disabled = false; b.textContent = 'Connect this device'; }
+    DEV.busy = false;
+    if (ok) { await syncNow(); renderSync(); closeSheet(); }
+  });
+  input.addEventListener('input', () => { err.textContent = ''; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
+  c.append(label, input, err, go, act('Back', 'cancel', syncSheet));
+  input.focus();
+}
+function deleteSync() {
+  const c = openSheet(), err = el('div', 'err'); err.setAttribute('aria-live', 'polite');
+  c.append(el('div', 'title2', 'Delete your online data?'), el('div', 'small', 'Sync stops on all your devices, and this code can’t be used again. The favorites and lines on each device stay there.'));
+  c.append(act('Delete online data', 'primary2', async (b) => {
+    b.disabled = true;
+    try {
+      const r = await syncCall('DELETE', store.get('synccode'));
+      if (![200, 404, 410].includes(r.status)) throw new Error();
+      forgetSync(); renderSync(); closeSheet();
+    } catch (e) { b.disabled = false; err.textContent = 'Not deleted yet. Check your internet and try again.'; }
+  }), act('Keep it', 'cancel', syncSheet), err);
+}
+$('devSyncBtn').addEventListener('click', syncSheet);
 
 async function checkKey() {
   try { hasKey = (await (await fetch('/api/status')).json()).hasKey; } catch (e) { hasKey = true; }
@@ -998,5 +1254,6 @@ $('connect').addEventListener('click', login);
   show('player');
   poll();
   setInterval(poll, 1000);
+  startSync();
   requestAnimationFrame(frame);
 })();
